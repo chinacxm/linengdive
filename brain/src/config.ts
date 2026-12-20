@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readApiKeyFromKeychain, writeApiKeyToKeychain } from './keychain.ts';
 import type { GravityDiveConfig } from './types.ts';
 
 export const DEFAULT_CONFIG: GravityDiveConfig = {
@@ -48,20 +49,27 @@ export function loadConfig(overrides: Partial<GravityDiveConfig> = {}): GravityD
     ...DEFAULT_CONFIG,
     ...fileConfig,
     ...overrides,
-    geminiApiKey: overrides.geminiApiKey ?? process.env.GEMINI_API_KEY ?? fileConfig.geminiApiKey,
+    geminiApiKey:
+      overrides.geminiApiKey ??
+      process.env.GEMINI_API_KEY ??
+      readApiKeyFromKeychain() ??
+      fileConfig.geminiApiKey,
   };
 }
 
 export function saveConfig(config: GravityDiveConfig): void {
   fs.mkdirSync(config.dataDir, { recursive: true });
   const persisted = { ...config };
-  // Never persist API key in plaintext if it came from env
-  if (process.env.GEMINI_API_KEY && persisted.geminiApiKey === process.env.GEMINI_API_KEY) {
-    delete persisted.geminiApiKey;
+  // Store API key in macOS Keychain instead of plaintext config.json whenever possible
+  if (persisted.geminiApiKey) {
+    const storedInKeychain = writeApiKeyToKeychain(persisted.geminiApiKey);
+    if (storedInKeychain || (process.env.GEMINI_API_KEY && persisted.geminiApiKey === process.env.GEMINI_API_KEY)) {
+      delete persisted.geminiApiKey;
+    }
   }
   fs.writeFileSync(
     path.join(config.dataDir, 'config.json'),
     JSON.stringify(persisted, null, 2),
-    'utf8',
+    { encoding: 'utf8', mode: 0o600 },
   );
 }

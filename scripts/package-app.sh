@@ -22,6 +22,12 @@ cp "$BIN_SRC" "${APP_BUNDLE}/Contents/MacOS/linengdive"
 chmod +x "${APP_BUNDLE}/Contents/MacOS/linengdive"
 cp -R "${REPO_ROOT}/brain/src" "${APP_BUNDLE}/Contents/Resources/brain/src"
 
+# Generate native macOS AppIcon.icns
+ICONSET_DIR="$(mktemp -d)/AppIcon.iconset"
+swift "${REPO_ROOT}/scripts/make-icon.swift" "$ICONSET_DIR"
+iconutil -c icns "$ICONSET_DIR" -o "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+rm -rf "$(dirname "$ICONSET_DIR")"
+
 cat > "${APP_BUNDLE}/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -39,12 +45,14 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<'EOF'
   <string>linengdive</string>
   <key>CFBundleDisplayName</key>
   <string>linengdive</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
+  <string>0.2.0</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>2</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>

@@ -116,9 +116,34 @@ test('AdminServer serves HTML UI and handles config, notes, and dry-run API call
     assert.equal(helpResp.status, 200);
     assert.match(await helpResp.text(), /linengdive 使用帮助手册/);
 
-    const cfgResp = await fetch(`${handle.url}/api/config`, {
+    // P0 Security: reject mutating request without X-Linengdive-Token
+    const unauthResp = await fetch(`${handle.url}/api/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'demo' }),
+    });
+    assert.equal(unauthResp.status, 401);
+
+    // P0 Security: reject cross-origin request
+    const badOriginResp = await fetch(`${handle.url}/api/config`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil.example.com',
+        'X-Linengdive-Token': handle.sessionToken,
+      },
+      body: JSON.stringify({ provider: 'demo' }),
+    });
+    assert.equal(badOriginResp.status, 403);
+
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      'X-Linengdive-Token': handle.sessionToken,
+    };
+
+    const cfgResp = await fetch(`${handle.url}/api/config`, {
+      method: 'POST',
+      headers: authHeaders,
       body: JSON.stringify({ language: 'en', provider: 'codex_cli', privacyMode: 'ax_only' }),
     });
     const cfgData = (await cfgResp.json()) as {
@@ -132,7 +157,7 @@ test('AdminServer serves HTML UI and handles config, notes, and dry-run API call
 
     const noteResp = await fetch(`${handle.url}/api/notes`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({ appKey: 'Mail', note: 'Use Chinese' }),
     });
     const noteData = (await noteResp.json()) as { appNotes: Record<string, string[]> };

@@ -185,6 +185,22 @@ export class UnixIPCClient extends EventEmitter implements NativeAdapter {
     await this.call('app.set_language', { language });
   }
 
+  async startAudio(): Promise<void> {
+    await this.call('audio.start');
+  }
+
+  async stopAudio(): Promise<void> {
+    await this.call('audio.stop');
+  }
+
+  async playAudio24k(pcm24kBase64: string): Promise<void> {
+    await this.call('audio.play_pcm24k', { pcm24kBase64 });
+  }
+
+  async interruptAudio(): Promise<void> {
+    await this.call('audio.interrupt');
+  }
+
   async resetAbort(): Promise<void> {
     await this.call('input.reset_abort');
   }

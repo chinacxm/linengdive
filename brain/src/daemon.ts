@@ -5,6 +5,7 @@ import { startAdminServer, type AdminServerHandle } from './admin-server.ts';
 import { loadConfig, saveConfig } from './config.ts';
 import { GravityDiveEngine } from './engine.ts';
 import { UnixIPCClient } from './ipc-client.ts';
+import { GeminiLiveSession } from './live-session.ts';
 import type { GravityDiveConfig } from './types.ts';
 
 const execFileAsync = promisify(execFile);
@@ -17,6 +18,7 @@ export interface HUDGoalEvent {
 export interface DaemonController {
   handleGoalSubmitted(event: HUDGoalEvent): Promise<void>;
   handleEmergencyStop(reason: string): void;
+  toggleLiveVoice(enabled: boolean): Promise<{ ok: boolean; voiceActive: boolean; detail: string }>;
   start(): Promise<void>;
   stop(): void;
 }
@@ -34,8 +36,61 @@ export function createDaemonController(
   let active = true;
   let runningGoal = false;
   let reconnectTimer: NodeJS.Timeout | null = null;
+  let liveSession: GeminiLiveSession | null = null;
 
   const handoffToAntigravity = opts.onAgentHandoff ?? defaultAgentApiHandoff;
+
+  async function toggleLiveVoice(enabled: boolean): Promise<{ ok: boolean; voiceActive: boolean; detail: string }> {
+    if (!enabled) {
+      liveSession?.close();
+      liveSession = null;
+      await ipc.stopAudio().catch(() => {});
+      await ipc.updateHUD('idle', 'Live 语音已关闭').catch(() => {});
+      return { ok: true, voiceActive: false, detail: 'Live voice stopped.' };
+    }
+    if (!engine.config.geminiApiKey) {
+      await ipc.stopAudio().catch(() => {});
+      return {
+        ok: false,
+        voiceActive: false,
+        detail: 'Live 全双工语音需要配置 GEMINI_API_KEY（可在后台配置并存入 macOS Keychain）。',
+      };
+    }
+    try {
+      liveSession?.close();
+      liveSession = new GeminiLiveSession(engine.config, {
+        onAudioOutput: (b64) => {
+          void ipc.playAudio24k(b64).catch(() => {});
+        },
+        onInterrupted: () => {
+          void ipc.interruptAudio().catch(() => {});
+        },
+        onToolCall: async (call) => {
+          if (call.name === 'desktop_annotate_guide') {
+            const res = await engine.executeGoalLoop(String(call.args.target ?? call.args.label ?? ''), { mode: 'guide' });
+            return { status: res.status, summary: res.summary };
+          }
+          if (call.name === 'escalate_to_antigravity') {
+            return handoffToAntigravity(String(call.args.prompt ?? ''));
+          }
+          const res = await engine.executeGoalLoop(String(call.args.goal ?? ''), { mode: 'act' });
+          return { status: res.status, summary: res.summary };
+        },
+        onStateChange: (st) => {
+          if (st === 'connected') {
+            void ipc.updateHUD('listening', 'Live 语音已连接 · 随时开口说话').catch(() => {});
+          }
+        },
+      });
+      liveSession.connect();
+      await ipc.startAudio();
+      return { ok: true, voiceActive: true, detail: 'Live voice started (16kHz in / 24kHz out).' };
+    } catch (err) {
+      liveSession?.close();
+      liveSession = null;
+      return { ok: false, voiceActive: false, detail: err instanceof Error ? err.message : String(err) };
+    }
+  }
 
   async function defaultAgentApiHandoff(prompt: string): Promise<{ ok: boolean; detail: string }> {
     try {
@@ -51,6 +106,8 @@ export function createDaemonController(
 
   function handleEmergencyStop(reason: string): void {
     engine.abort(reason);
+    liveSession?.sendInterrupt();
+    void ipc.interruptAudio?.().catch(() => {});
     runningGoal = false;
     console.log(`[gravity-dive-daemon] emergency_stop: ${reason}`);
   }
@@ -125,9 +182,18 @@ export function createDaemonController(
   return {
     handleGoalSubmitted,
     handleEmergencyStop,
+    toggleLiveVoice,
     async start(): Promise<void> {
       ipc.on('hud.goal_submitted', (params: HUDGoalEvent) => {
         void handleGoalSubmitted(params ?? {});
+      });
+      ipc.on('hud.voice_toggled', (params: { enabled?: boolean }) => {
+        void toggleLiveVoice(Boolean(params?.enabled));
+      });
+      ipc.on('audio.speech_chunk', (params: { pcm16kBase64?: string }) => {
+        if (params?.pcm16kBase64 && liveSession) {
+          liveSession.sendAudioChunk(params.pcm16kBase64);
+        }
       });
       ipc.on('safety.emergency_stop', (params: { reason?: string }) => {
         handleEmergencyStop(params?.reason ?? 'native_kill_switch');
@@ -142,6 +208,8 @@ export function createDaemonController(
     },
     stop(): void {
       active = false;
+      liveSession?.close();
+      liveSession = null;
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -168,7 +236,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.on('SIGTERM', shutdown);
 
   console.log(`[gravity-dive-daemon] starting (socket=${config.socketPath})`);
-  void startAdminServer(engine, config.adminPort)
+  void startAdminServer(engine, config.adminPort, {
+    onToggleVoice: (enabled) => controller.toggleLiveVoice(enabled),
+  })
     .then((handle) => {
       adminHandle = handle;
       console.log(`[gravity-dive-admin] console ready at ${handle.url}`);

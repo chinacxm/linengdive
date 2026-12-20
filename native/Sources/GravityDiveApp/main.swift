@@ -7,6 +7,7 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
     private let axExtractor = AXTreeExtractor()
     private let screenCapture = ScreenCaptureService()
     private let inputController = InputController()
+    private let audioPipeline = AudioPipeline()
     private let overlay = OverlayWindowController()
     private let hud = FloatingHUDController()
     private let onboarding = OnboardingWindowController()
@@ -27,6 +28,28 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
 
         hud.model.onOpenAdmin = { [weak self] in
             self?.openAdminConsole()
+        }
+        hud.model.onToggleVoice = { [weak self] enabled in
+            self?.ipc.broadcastEvent(RPCEvent(
+                method: "hud.voice_toggled",
+                params: .object(["enabled": .bool(enabled)])
+            ))
+        }
+
+        audioPipeline.onSpeechChunk = { [weak self] pcmData, rms in
+            self?.ipc.broadcastEvent(RPCEvent(
+                method: "audio.speech_chunk",
+                params: .object([
+                    "pcm16kBase64": .string(pcmData.base64EncodedString()),
+                    "rms": .number(Double(rms))
+                ])
+            ))
+        }
+        audioPipeline.onSpeechStateChanged = { [weak self] speaking in
+            self?.ipc.broadcastEvent(RPCEvent(
+                method: "audio.speech_state",
+                params: .object(["speaking": .bool(speaking)])
+            ))
         }
 
         onboarding.model.onOpenAdmin = { [weak self] in self?.openAdminConsole() }
@@ -317,6 +340,27 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
                 let next = AppLanguage(rawValue: raw) ?? .zh
                 await MainActor.run { LanguageStore.shared.set(next) }
                 return RPCResponse(id: req.id, result: .object(["ok": .bool(true), "language": .string(next.rawValue)]))
+
+            case "audio.start":
+                try audioPipeline.start()
+                await MainActor.run { hud.model.voiceActive = true }
+                return RPCResponse(id: req.id, result: .object(["ok": .bool(true)]))
+
+            case "audio.stop":
+                audioPipeline.stop()
+                await MainActor.run { hud.model.voiceActive = false }
+                return RPCResponse(id: req.id, result: .object(["ok": .bool(true)]))
+
+            case "audio.play_pcm24k":
+                if let b64 = req.params?["pcm24kBase64"]?.stringValue,
+                   let data = Data(base64Encoded: b64) {
+                    audioPipeline.playPCM24k(data)
+                }
+                return RPCResponse(id: req.id, result: .object(["ok": .bool(true)]))
+
+            case "audio.interrupt":
+                audioPipeline.interruptPlayback()
+                return RPCResponse(id: req.id, result: .object(["ok": .bool(true)]))
 
             default:
                 return RPCResponse(id: req.id, error: RPCError(code: -32601, message: "Unknown method: \(req.method)"))

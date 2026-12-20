@@ -10,19 +10,17 @@
   - `AXTreeExtractor`：`AXUIElement` 语义树提取（L1 毫秒级定位）。
   - `ScreenCaptureService`：`ScreenCaptureKit` 截屏 + **窗口/应用级物理黑名单排除**（1Password / Keychain / Bitwarden 默认屏蔽）+ 快速帧差分哈希。
   - `InputController`：`CGEvent` 合成键鼠输入（带专属 Magic Tag，中文自动剪贴板注入）+ 只读 `CGEventTap` 物理鼠标位移/双击 `Esc` 急停熔断。
-  - `AudioPipeline`：`AVAudioEngine` 16kHz PCM 采音 + 本地能量 VAD（静默不推流、不空转烧费）。
+  - `AudioPipeline`：`AVAudioEngine` 16kHz PCM 采音 + 本地能量 VAD（静默不推流）+ **24kHz PCM 实时播报与瞬间打断**。
   - `OverlayWindowController`：全屏透明点击穿透批注层（高亮框、步骤徽章、箭头、虚拟光标）。
-  - `FloatingHUDController`：顶部居中 `.nonactivatingPanel` 悬浮胶囊（状态灯、费用、展开输入框、Stop 按钮）。
+  - `FloatingHUDController`：顶部居中 `.nonactivatingPanel` 悬浮胶囊（演练/指导/执行/AGY 切换、一键麦克风开关、费用、Stop、齿轮直达后台）。
+  - `OnboardingWindowController`：4 步中英文首次启动引导向导（权限实时体检 + 会员模式引导）。
   - `IPCServer`：Unix Domain Socket JSON-RPC 2.0 双向服务（`/tmp/gravity-dive.sock`）。
-  - `GravityDivePoC`：Phase 0 权限与 AX 提取延迟基准工具。
+  - `GravityDivePoC` CLI：Phase 0 权限与 AX 提取延迟基准工具（`npm run poc`）。
 - **`brain/`（TypeScript 快脑编排层）**：
   - `HybridRouter`：`L0_DIRECT`（交回 Antigravity Shell/Code/Skill）→ `L1_AX_SEMANTIC`（语义树优先）→ `L2_VISUAL_CU`（自绘应用/稀疏 AX 按需视觉兜底）。
-  - `SafetyGuard`：敏感 App 黑名单、日预算熔断、`ax_only` 纯隐私模式、中英文高危动词确认门禁。
-  - `CostTracker`：按层级统计 Token 与预估费用。
-  - `FrameDiffDetector`：帧哈希差分防空转。
-  - `GeminiClient`：BYOK Google Gemini REST（L1/L2）与 Live API（`BidiGenerateContent` + Context Window Compression + Session Resumption）适配器。
-  - `SkillRecorder`：动作录制编译为参数化 Skill JSON 与 `SKILL.md`。
-  - `TraceStore`：本地 JSONL 审计轨迹。
+  - `UnifiedModelProvider`：支持 **Codex / Gemini / Antigravity / Claude 会员 CLI 直连（免 Key）**、Google Gemini API、OpenAI 兼容（OpenRouter/DeepSeek/Ollama）及离线 Demo。
+  - `AdminServer`：本地双语 Web 后台（`127.0.0.1:38420`）与在线帮助手册（`/help`），内置 `Host`/`Origin` 校验 + 随机 `X-Linengdive-Token` CSRF 防护 + **macOS Keychain 密钥托管**（`keychain.ts`）。
+  - `SafetyGuard`、`CostTracker`、`FrameDiffDetector`、`GeminiLiveSession`、`AppNotesStore`（Per-App Notes）、`SkillRecorder`、`TraceStore`。
 - **`plugin/`（Antigravity Global Plugin 包）**：
   - `plugin.json`、`mcp_config.json`、`hooks.json`、`rules/AGENTS.md`、`skills/desktop-control/SKILL.md`、`sidecars/desktop-daemon/sidecar.json`。
   - `scripts/pre-tool-safety.mjs`：`PreToolUse` 确定性高危门禁 Hook。
@@ -43,8 +41,12 @@ npm run build:native
 npm test
 npm run check:plugin
 
-# 4. 启动桌面 HUD + Overlay + IPC 服务
-./native/.build/debug/GravityDiveApp
+# 4. 打包并启动桌面应用 linengdive.app（自动拉起快脑与 127.0.0.1:38420 后台）
+npm run package:app
+open ./linengdive.app
+
+# 5. 生成 Release 版 DMG 安装镜像（dist/linengdive-0.2.0-arm64.dmg）
+npm run package:dmg
 
 # 5. （可选）安装为 Antigravity Global Plugin
 # 提醒：安装前请先审阅 scripts/install-plugin.sh 与 plugin/hooks.json
@@ -59,7 +61,7 @@ bash scripts/install-plugin.sh
 
 ## macOS 系统权限
 
-首次运行 `GravityDiveApp` 或 `GravityDivePoC` 需在「系统设置 → 隐私与安全性」中按需勾选：
+首次运行 `linengdive.app` 需在「系统设置 → 隐私与安全性」中按需勾选：
 1. **辅助功能（Accessibility）**：用于 `AXUIElement` 语义树读取、`CGEvent` 键鼠合成与 `CGEventTap` 物理急停。
 2. **屏幕录制（Screen Recording）**：用于 `ScreenCaptureKit` 按需抓帧与敏感窗口排除。
 3. **麦克风（Microphone）**：用于 Live 语音交互。

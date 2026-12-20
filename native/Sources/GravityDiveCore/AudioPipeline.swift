@@ -1,21 +1,41 @@
 import Foundation
 import AVFoundation
 
-/// Captures 16kHz mono PCM microphone audio with lightweight energy-based VAD
-/// so idle silence never streams wasted tokens to Gemini Live API.
+/// Full-duplex audio pipeline:
+/// - Captures 16kHz mono Int16 PCM microphone audio with energy-based VAD (zero idle token burn)
+/// - Plays 24kHz mono Int16 PCM audio chunks returned by Gemini Live API with instant barge-in interrupt
 public final class AudioPipeline: @unchecked Sendable {
     private let engine = AVAudioEngine()
+    private let playerNode = AVAudioPlayerNode()
+    private let playbackFormat: AVAudioFormat?
     private var isCapturing = false
+    private var playerAttached = false
     private let vadThreshold: Float = 0.015
 
     public var onSpeechChunk: ((Data, Float) -> Void)?
     public var onSpeechStateChanged: ((Bool) -> Void)?
     private var wasSpeaking = false
 
-    public init() {}
+    public init() {
+        self.playbackFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 24_000,
+            channels: 1,
+            interleaved: false
+        )
+    }
+
+    private func ensurePlayerAttached() {
+        guard !playerAttached, let fmt = playbackFormat else { return }
+        engine.attach(playerNode)
+        engine.connect(playerNode, to: engine.mainMixerNode, format: fmt)
+        playerAttached = true
+    }
 
     public func start() throws {
         guard !isCapturing else { return }
+        ensurePlayerAttached()
+
         let inputNode = engine.inputNode
         let hwFormat = inputNode.outputFormat(forBus: 0)
         guard let targetFormat = AVAudioFormat(
@@ -73,7 +93,41 @@ public final class AudioPipeline: @unchecked Sendable {
         isCapturing = true
     }
 
+    /// Plays a raw 24kHz little-endian Int16 mono PCM chunk (Gemini Live output format).
+    public func playPCM24k(_ pcmData: Data) {
+        guard let fmt = playbackFormat, !pcmData.isEmpty else { return }
+        ensurePlayerAttached()
+        if !engine.isRunning {
+            try? engine.start()
+        }
+        let sampleCount = pcmData.count / MemoryLayout<Int16>.size
+        guard sampleCount > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(sampleCount)),
+              let dst = buffer.floatChannelData?[0] else {
+            return
+        }
+        buffer.frameLength = AVAudioFrameCount(sampleCount)
+        pcmData.withUnsafeBytes { raw in
+            let src = raw.bindMemory(to: Int16.self)
+            for i in 0..<sampleCount {
+                dst[i] = Float(src[i]) / 32768.0
+            }
+        }
+        playerNode.scheduleBuffer(buffer, completionHandler: nil)
+        if !playerNode.isPlaying {
+            playerNode.play()
+        }
+    }
+
+    /// Immediately flushes queued AI speech on user barge-in or emergency stop.
+    public func interruptPlayback() {
+        if playerAttached && playerNode.isPlaying {
+            playerNode.stop()
+        }
+    }
+
     public func stop() {
+        interruptPlayback()
         guard isCapturing else { return }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()

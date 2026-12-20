@@ -9,11 +9,13 @@ public final class HUDModel: ObservableObject {
     @Published public var expanded: Bool = false
     @Published public var inputText: String = ""
     @Published public var mode: String = "dry-run" // "dry-run" | "guide" | "act" | "antigravity"
+    @Published public var voiceActive: Bool = false
     @Published public var estimatedCostUsd: Double = 0.0
 
     public var onSubmitGoal: ((String, String) -> Void)?
     public var onStop: (() -> Void)?
     public var onOpenAdmin: (() -> Void)?
+    public var onToggleVoice: ((Bool) -> Void)?
 
     public init() {}
 }
@@ -49,6 +51,16 @@ private struct FloatingHUDView: View {
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+                Button(action: {
+                    model.voiceActive.toggle()
+                    model.onToggleVoice?(model.voiceActive)
+                }) {
+                    Image(systemName: model.voiceActive ? "mic.fill" : "mic.slash")
+                        .font(.caption)
+                        .foregroundStyle(model.voiceActive ? .green : .secondary)
+                }
+                .buttonStyle(.borderless)
+                .help(lang.t("开启/关闭 Live 实时语音", "Toggle Live Voice"))
                 Button(action: { model.onOpenAdmin?() }) {
                     Image(systemName: "gearshape")
                         .font(.caption)

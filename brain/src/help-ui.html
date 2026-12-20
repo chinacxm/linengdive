@@ -115,11 +115,12 @@
         </table>
       </div>
       <div class="card">
-        <h2>3. 快捷键、急停与隐私保护</h2>
+        <h2>3. 快捷键、实时语音、急停与隐私安全（v0.2.0）</h2>
         <ul>
           <li><strong>全局唤起 / 隐藏悬浮胶囊</strong>：任意应用按 <code>Control + Space</code>。</li>
-          <li><strong>瞬间急停（10ms 熔断）</strong>：物理晃动鼠标（&gt;15px）、连按两次 <code>Esc</code>，或点击悬浮窗红色 <strong>Stop</strong>。</li>
-          <li><strong>隐私防线</strong>：1Password、钥匙串、Bitwarden 默认在 <code>ScreenCaptureKit</code> 层物理剔除；密码框（<code>AXSecureTextField</code>）禁读；支持 <code>ax_only</code> 零像素出网模式。</li>
+          <li><strong>Live 实时语音</strong>：点击悬浮胶囊顶部 <strong>麦克风图标</strong> 一键开关（16kHz VAD 采音 / 24kHz 实时播报，支持随时打断）。</li>
+          <li><strong>瞬间急停（10ms 熔断）</strong>：物理晃动鼠标（&gt;15px）、连按两次 <code>Esc</code>，或点击悬浮窗红色 <strong>Stop</strong>（同步中断语音播报）。</li>
+          <li><strong>安全与隐私防线</strong>：API Key 自动存入 <strong>macOS Keychain</strong>；本地后台启用 <code>Host/Origin</code> 白名单与随机 <code>X-Linengdive-Token</code> 防跨站；1Password/钥匙串默认在 <code>ScreenCaptureKit</code> 层物理剔除；密码框（<code>AXSecureTextField</code>）禁读；支持 <code>ax_only</code> 零像素出网模式。</li>
           <li><strong>中英文切换</strong>：点击右上角按钮、后台页面按钮或菜单栏 <code>LD → 语言 / Language</code> 实时同步所有界面。</li>
         </ul>
       </div>
@@ -147,11 +148,12 @@
         </table>
       </div>
       <div class="card">
-        <h2>3. Shortcuts, Kill-Switch &amp; Privacy</h2>
+        <h2>3. Shortcuts, Live Voice, Kill-Switch &amp; Security (v0.2.0)</h2>
         <ul>
           <li><strong>Toggle Floating HUD</strong>: Press <code>Control + Space</code> anywhere.</li>
-          <li><strong>Emergency Stop (~10ms)</strong>: Move physical mouse (&gt;15px), press <code>Esc</code> twice, or click <strong>Stop</strong>.</li>
-          <li><strong>OS-Level Privacy</strong>: 1Password, Keychain, and Bitwarden are excluded in <code>ScreenCaptureKit</code>; <code>AXSecureTextField</code> values are never read; switch to <code>ax_only</code> for zero pixel uploads.</li>
+          <li><strong>Live Voice</strong>: Click the <strong>Mic icon</strong> on the floating HUD to toggle full-duplex voice (16kHz VAD in / 24kHz PCM playback with instant barge-in).</li>
+          <li><strong>Emergency Stop (~10ms)</strong>: Move physical mouse (&gt;15px), press <code>Esc</code> twice, or click <strong>Stop</strong> (also halts voice playback).</li>
+          <li><strong>Security &amp; OS-Level Privacy</strong>: API keys are stored in <strong>macOS Keychain</strong>; local Admin Console enforces <code>Host/Origin</code> checks and per-session <code>X-Linengdive-Token</code> CSRF protection; 1Password/Keychain/Bitwarden are excluded in <code>ScreenCaptureKit</code>; <code>AXSecureTextField</code> values are never read; switch to <code>ax_only</code> for zero pixel uploads.</li>
           <li><strong>Bilingual Sync</strong>: Switch 中文 / English from this page, the Admin Console, or menu bar <code>LD</code> to sync all surfaces instantly.</li>
         </ul>
       </div>
@@ -174,7 +176,10 @@
       renderLang();
       await fetch('/api/config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(window.__LD_TOKEN__ ? { 'X-Linengdive-Token': window.__LD_TOKEN__ } : {}),
+        },
         body: JSON.stringify({ language: lang }),
       }).catch(() => {});
     });

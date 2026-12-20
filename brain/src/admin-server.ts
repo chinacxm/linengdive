@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { saveConfig } from './config.ts';
 import type { GravityDiveEngine } from './engine.ts';
+import { isKeychainSupported } from './keychain.ts';
 import { detectInstalledCLIs } from './provider.ts';
 import type { ModelProviderKind } from './types.ts';
 
@@ -24,7 +26,23 @@ const HELP_HTML_PATH = path.resolve(__dirname, './help-ui.html');
 export interface AdminServerHandle {
   port: number;
   url: string;
+  sessionToken: string;
   close(): Promise<void>;
+}
+
+function isAllowedHost(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return true;
+  return /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(hostHeader.trim());
+}
+
+function isAllowedOrigin(originHeader: string | undefined): boolean {
+  if (!originHeader) return true;
+  return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(originHeader.trim());
+}
+
+function injectSessionToken(html: string, token: string): string {
+  const script = `<script>window.__LD_TOKEN__=${JSON.stringify(token)};</script>`;
+  return html.includes('</head>') ? html.replace('</head>', `${script}</head>`) : `${script}${html}`;
 }
 
 async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
@@ -53,7 +71,10 @@ function sendJson(res: http.ServerResponse, status: number, payload: unknown): v
 export async function startAdminServer(
   engine: GravityDiveEngine,
   port = engine.config.adminPort || 38420,
+  opts: { sessionToken?: string; onToggleVoice?: (enabled: boolean) => Promise<{ ok: boolean; voiceActive: boolean; detail: string }> } = {},
 ): Promise<AdminServerHandle> {
+  const sessionToken = opts.sessionToken ?? crypto.randomBytes(24).toString('hex');
+
   async function buildState() {
     const daemonOnline = await engine.adapter.ping().catch(() => false);
     const permissions =
@@ -67,6 +88,7 @@ export async function startAdminServer(
 
     return {
       daemonOnline,
+      keychainEnabled: isKeychainSupported(),
       permissions,
       cliAccounts: detectInstalledCLIs(),
       config: {
@@ -94,17 +116,36 @@ export async function startAdminServer(
     const method = req.method || 'GET';
     const url = req.url || '/';
 
+    // P0 Security: Block DNS rebinding & cross-origin requests
+    if (!isAllowedHost(req.headers.host)) {
+      sendJson(res, 403, { error: 'Forbidden host header' });
+      return;
+    }
+    if (!isAllowedOrigin(req.headers.origin)) {
+      sendJson(res, 403, { error: 'Forbidden cross-origin request' });
+      return;
+    }
+
+    // P0 Security: Require per-session CSRF token on all mutating /api/* endpoints
+    if (url.startsWith('/api/') && method !== 'GET' && method !== 'HEAD') {
+      const provided = String(req.headers['x-linengdive-token'] ?? '');
+      if (provided !== sessionToken) {
+        sendJson(res, 401, { error: 'Missing or invalid X-Linengdive-Token' });
+        return;
+      }
+    }
+
     try {
       if (method === 'GET' && (url === '/' || url === '/index.html')) {
-        const html = fs.readFileSync(ADMIN_HTML_PATH, 'utf8');
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        const html = injectSessionToken(fs.readFileSync(ADMIN_HTML_PATH, 'utf8'), sessionToken);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(html);
         return;
       }
 
       if (method === 'GET' && (url === '/help' || url === '/help.html')) {
-        const html = fs.readFileSync(HELP_HTML_PATH, 'utf8');
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        const html = injectSessionToken(fs.readFileSync(HELP_HTML_PATH, 'utf8'), sessionToken);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(html);
         return;
       }
@@ -147,6 +188,18 @@ export async function startAdminServer(
         saveConfig(engine.config);
         await engine.adapter.setBlacklist(engine.config.appBlacklist).catch(() => {});
         sendJson(res, 200, await buildState());
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/voice/toggle') {
+        const body = await readJsonBody(req);
+        const enabled = Boolean(body.enabled);
+        if (opts.onToggleVoice) {
+          const result = await opts.onToggleVoice(enabled);
+          sendJson(res, 200, result);
+        } else {
+          sendJson(res, 200, { ok: false, voiceActive: false, detail: 'Voice bridge not attached.' });
+        }
         return;
       }
 
@@ -218,6 +271,7 @@ export async function startAdminServer(
   return {
     port: actualPort,
     url: `http://127.0.0.1:${actualPort}`,
+    sessionToken,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }

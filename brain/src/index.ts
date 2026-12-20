@@ -1,4 +1,5 @@
 export * from './types.ts';
+export * from './keychain.ts';
 export * from './config.ts';
 export * from './safety-guard.ts';
 export * from './cost-tracker.ts';

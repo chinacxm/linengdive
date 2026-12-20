@@ -1,8 +1,8 @@
 {
-  "name": "gravity-dive",
-  "version": "0.1.0",
+  "name": "linengdive",
+  "version": "0.2.0",
   "private": true,
-  "description": "Dual-brain real-time desktop control, screen guidance, and Skill recording companion for Google Antigravity (benchmarking ChatGPT Skydive).",
+  "description": "Dual-brain real-time desktop control, screen guidance, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
   "type": "module",
   "scripts": {
     "build:native": "swift build --package-path native -c release",

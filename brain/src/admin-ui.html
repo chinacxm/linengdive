@@ -365,11 +365,13 @@
       });
     }
 
-    async function api(path, opts) {
-      const resp = await fetch(path, {
-        headers: { 'Content-Type': 'application/json' },
-        ...opts,
-      });
+    async function api(path, opts = {}) {
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(window.__LD_TOKEN__ ? { 'X-Linengdive-Token': window.__LD_TOKEN__ } : {}),
+        ...(opts.headers || {}),
+      };
+      const resp = await fetch(path, { ...opts, headers });
       return resp.json();
     }
 
