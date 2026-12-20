@@ -10,11 +10,17 @@ const TIER_RATES: Record<GroundingTier, { inputPerM: number; outputPerM: number 
 };
 
 export class CostTracker {
-  private readonly dailyBudgetUsd: number;
+  private dailyBudgetUsd: number;
   private readonly entries: CostUsage[] = [];
 
   constructor(dailyBudgetUsd: number = 1.0) {
     this.dailyBudgetUsd = dailyBudgetUsd;
+  }
+
+  setDailyBudget(dailyBudgetUsd: number): void {
+    if (Number.isFinite(dailyBudgetUsd) && dailyBudgetUsd > 0) {
+      this.dailyBudgetUsd = dailyBudgetUsd;
+    }
   }
 
   record(tier: GroundingTier, inputTokens: number, outputTokens: number): CostUsage {

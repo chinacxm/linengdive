@@ -175,7 +175,7 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func findNodeBinary() -> String? {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
         let candidates = [
             "\(home)/.local/bin/node",
             "/opt/homebrew/bin/node",
@@ -191,12 +191,13 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
         if let proc = brainProcess, proc.isRunning { return }
         let fm = FileManager.default
         let bundleDir = Bundle.main.bundleURL.deletingLastPathComponent()
-        let resourceBrain = Bundle.main.resourceURL?.appendingPathComponent("brain/src/daemon.ts").path
-        let candidates = [
+        let resourceBrain: String? = Bundle.main.resourceURL?.appendingPathComponent("brain/src/daemon.ts").path(percentEncoded: false)
+        let rawCandidates: [String?] = [
             resourceBrain,
-            bundleDir.appendingPathComponent("brain/src/daemon.ts").path,
-            URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("brain/src/daemon.ts").path
-        ].compactMap { $0 }
+            bundleDir.appendingPathComponent("brain/src/daemon.ts").path(percentEncoded: false),
+            URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("brain/src/daemon.ts").path(percentEncoded: false)
+        ]
+        let candidates = rawCandidates.compactMap { $0 }
         guard let daemonScript = candidates.first(where: { fm.fileExists(atPath: $0) }) else {
             hud.updateStatus(state: .stopped, text: "未找到 brain/src/daemon.ts")
             return
@@ -208,7 +209,7 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: nodeBin)
         proc.arguments = ["--experimental-strip-types", daemonScript]
-        let home = fm.homeDirectoryForCurrentUser.path
+        let home = fm.homeDirectoryForCurrentUser.path(percentEncoded: false)
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
         proc.environment = env

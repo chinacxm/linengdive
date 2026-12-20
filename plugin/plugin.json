@@ -1,7 +1,7 @@
 {
   "name": "linengdive",
   "displayName": "linengdive",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Dual-brain real-time desktop control, transparent screen coaching overlays, subscription CLI & BYOK support, privacy-filtered capture, and Record-to-Skill automation for Antigravity.",
   "suggestedPrompts": [
     "Highlight where to enable Dark Mode in System Settings",

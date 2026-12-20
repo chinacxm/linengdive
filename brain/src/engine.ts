@@ -23,10 +23,35 @@ export interface GoalExecutionResult {
   tierUsed: string;
   summary: string;
   actionType?: DesktopAction['type'];
+  actionIntent?: string;
+  usedLocalExactMatch?: boolean;
   pendingAction?: DesktopAction;
   safety?: SafetyDecision;
   estimatedUsd: number;
   durationMs: number;
+}
+
+/**
+ * Maps coordinates returned by a vision model on a downscaled/window-cropped CaptureFrame
+ * back into macOS logical screen coordinates for CGEvent & Overlay rendering.
+ */
+export function mapFrameCoordToScreen(
+  x: number,
+  y: number,
+  frame: { width: number; height: number; sourceRect?: { x: number; y: number; width: number; height: number } },
+  context: { displayWidth: number; displayHeight: number; windowFrame?: { x: number; y: number; width: number; height: number } | null },
+  activeWindowOnly = false,
+): { x: number; y: number } {
+  const fw = Math.max(1, frame.width);
+  const fh = Math.max(1, frame.height);
+  const originX = frame.sourceRect?.x ?? (activeWindowOnly && context.windowFrame ? context.windowFrame.x : 0);
+  const originY = frame.sourceRect?.y ?? (activeWindowOnly && context.windowFrame ? context.windowFrame.y : 0);
+  const logicalW = frame.sourceRect?.width ?? (activeWindowOnly && context.windowFrame ? context.windowFrame.width : context.displayWidth);
+  const logicalH = frame.sourceRect?.height ?? (activeWindowOnly && context.windowFrame ? context.windowFrame.height : context.displayHeight);
+  return {
+    x: Math.round(originX + (x / fw) * logicalW),
+    y: Math.round(originY + (y / fh) * logicalH),
+  };
 }
 
 export interface GoalLoopResult {
@@ -111,6 +136,7 @@ export class GravityDiveEngine {
 
     this.aborted = false;
     const steps: GoalExecutionResult[] = [];
+    const stepHistory: string[] = [];
     let escalations = 0;
     let l1FailedCount = 0;
     let forceVisual = Boolean(opts.forceVisual);
@@ -136,6 +162,7 @@ export class GravityDiveEngine {
         mode,
         forceVisual,
         l1FailedCount,
+        stepHistory,
       });
       steps.push(res);
 
@@ -200,19 +227,24 @@ export class GravityDiveEngine {
       const afterSig = afterCtx ? contextSignature(afterCtx) : '';
 
       if (beforeSig && afterSig && afterSig !== beforeSig) {
-        // State progressed — clear failure counter and consider completed when single-step or keep going if model didn't say done
         l1FailedCount = 0;
         forceVisual = false;
-        return {
-          sessionId,
-          status: 'completed',
-          totalSteps: steps.length,
-          escalations,
-          steps,
-          summary: `Completed in ${steps.length} step(s): ${res.summary}`,
-          estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
-          durationMs: Date.now() - start,
-        };
+        if (res.actionIntent) stepHistory.push(res.actionIntent);
+        // Single-target local AX exact match finishes once UI progresses;
+        // LLM-planned multi-step workflows continue until the model returns actionType === 'done'.
+        if (res.usedLocalExactMatch) {
+          return {
+            sessionId,
+            status: 'completed',
+            totalSteps: steps.length,
+            escalations,
+            steps,
+            summary: `Completed in ${steps.length} step(s): ${res.summary}`,
+            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+            durationMs: Date.now() - start,
+          };
+        }
+        continue;
       }
 
       // No state change detected after an act step -> attempt self-healing escalation
@@ -250,7 +282,7 @@ export class GravityDiveEngine {
 
   async executeGoal(
     goal: string,
-    opts: { mode?: 'act' | 'guide' | 'dry-run'; forceVisual?: boolean; l1FailedCount?: number } = {},
+    opts: { mode?: 'act' | 'guide' | 'dry-run'; forceVisual?: boolean; l1FailedCount?: number; stepHistory?: string[] } = {},
   ): Promise<GoalExecutionResult> {
     const start = Date.now();
     const sessionId = `gd_${crypto.randomBytes(4).toString('hex')}`;
@@ -284,14 +316,17 @@ export class GravityDiveEngine {
         return this.abortedResult(sessionId, route.tier, start);
       }
 
-      // Step 2: Produce next action via L1 (AX) or L2 (Visual), injecting Per-App Notes
+      // Step 2: Produce next action via L1 (AX) or L2 (Visual), injecting Per-App Notes & stepHistory
       const notes = this.config.appNotesEnabled
         ? this.appNotes.getForApp(context.appName, context.bundleId)
         : [];
+      const history = opts.stepHistory ?? [];
+      let usedLocalExactMatch = false;
       let action: DesktopAction;
       if (route.tier === 'L1_AX_SEMANTIC') {
-        const localMatch = findBestAXNode(context.axNodes, goal);
+        const localMatch = history.length === 0 ? findBestAXNode(context.axNodes, goal) : null;
         if (localMatch) {
+          usedLocalExactMatch = true;
           action = {
             type: mode === 'guide' || mode === 'dry-run' ? 'annotate' : 'click',
             tier: 'L1_AX_SEMANTIC',
@@ -310,7 +345,7 @@ export class GravityDiveEngine {
           };
           this.costTracker.record('L1_AX_SEMANTIC', 0, 0);
         } else if (this.provider.isConfigured()) {
-          const planned = await this.provider.planFromAX(goal, context.appName, context.axNodes, notes);
+          const planned = await this.provider.planFromAX(goal, context.appName, context.axNodes, notes, history);
           this.costTracker.record('L1_AX_SEMANTIC', planned.inputTokens, planned.outputTokens);
           action = planned.action;
         } else {
@@ -345,11 +380,18 @@ export class GravityDiveEngine {
             durationMs: Date.now() - start,
           };
         }
-        const frame = await this.adapter.captureFrame({ activeWindowOnly: true });
+        const activeWindowOnly = true;
+        const frame = await this.adapter.captureFrame({ activeWindowOnly });
         this.frameDiff.check(frame.frameHash);
-        const planned = await this.provider.planFromScreenshot(goal, context.appName, frame, notes);
+        const planned = await this.provider.planFromScreenshot(goal, context.appName, frame, notes, history);
         this.costTracker.record('L2_VISUAL_CU', planned.inputTokens, planned.outputTokens);
-        action = planned.action;
+        action = { ...planned.action };
+        // Rescale visual model coordinates from downsampled/cropped frame back to logical screen space
+        if (action.x !== undefined && action.y !== undefined) {
+          const mapped = mapFrameCoordToScreen(action.x, action.y, frame, context, activeWindowOnly);
+          action.x = mapped.x;
+          action.y = mapped.y;
+        }
       }
 
       // Step 3: Safety Guard evaluation
@@ -447,6 +489,8 @@ export class GravityDiveEngine {
         status: 'completed',
         tierUsed: action.tier,
         actionType: action.type,
+        actionIntent: action.intent,
+        usedLocalExactMatch,
         summary: `Completed (${action.tier}): ${action.intent}`,
         safety,
         estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,

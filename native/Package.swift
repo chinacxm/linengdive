@@ -31,6 +31,10 @@ let package = Package(
         .executableTarget(
             name: "GravityDivePoC",
             dependencies: ["GravityDiveCore"]
+        ),
+        .testTarget(
+            name: "GravityDiveCoreTests",
+            dependencies: ["GravityDiveCore"]
         )
     ]
 )

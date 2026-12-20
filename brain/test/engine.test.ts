@@ -6,17 +6,40 @@ import fs from 'node:fs';
 import { CostTracker } from '../src/cost-tracker.ts';
 import { FrameDiffDetector } from '../src/frame-diff.ts';
 import { SkillRecorder } from '../src/recorder.ts';
-import { GravityDiveEngine } from '../src/engine.ts';
+import { GravityDiveEngine, mapFrameCoordToScreen } from '../src/engine.ts';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import type { DesktopContext, NativeAdapter, OverlayAnnotation } from '../src/types.ts';
 
-test('CostTracker meters tiers and trips budgetExceeded', () => {
+test('CostTracker meters tiers, trips budgetExceeded, and supports live setDailyBudget hot-update', () => {
   const tracker = new CostTracker(0.001);
   tracker.record('L1_AX_SEMANTIC', 1000, 200);
   assert.equal(tracker.getSummary().budgetExceeded, false);
   tracker.record('L2_VISUAL_CU', 5000, 1000);
   assert.equal(tracker.getSummary().budgetExceeded, true);
+  tracker.setDailyBudget(5.0);
+  assert.equal(tracker.getSummary().budgetExceeded, false);
+  assert.equal(tracker.getSummary().dailyBudgetUsd, 5.0);
   assert.equal(tracker.getSummary().byTier.L2_VISUAL_CU.calls, 1);
+});
+
+test('mapFrameCoordToScreen rescales downsampled full-screen and active-window coordinates', () => {
+  const full = mapFrameCoordToScreen(
+    640,
+    400,
+    { width: 1280, height: 800 },
+    { displayWidth: 1440, displayHeight: 900 },
+    false,
+  );
+  assert.deepEqual(full, { x: 720, y: 450 });
+
+  const win = mapFrameCoordToScreen(
+    100,
+    50,
+    { width: 400, height: 200, sourceRect: { x: 200, y: 100, width: 800, height: 400 } },
+    { displayWidth: 1440, displayHeight: 900 },
+    true,
+  );
+  assert.deepEqual(win, { x: 400, y: 200 });
 });
 
 test('FrameDiffDetector detects static vs changed frames', () => {
@@ -216,6 +239,83 @@ test('GravityDiveEngine.executeGoalLoop completes immediately when UI state prog
   assert.equal(loopRes.status, 'completed');
   assert.equal(loopRes.totalSteps, 1);
   assert.equal(loopRes.escalations, 0);
+
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('GravityDiveEngine.executeGoalLoop runs true multi-step LLM workflow until model returns done', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gd-multistep-'));
+  let screenStage = 0;
+
+  const mockAdapter: NativeAdapter = {
+    ping: async () => true,
+    getContext: async () => ({
+      appName: 'System Settings',
+      bundleId: 'com.apple.systempreferences',
+      pid: 1,
+      windowTitle: `Stage ${screenStage}`,
+      displayWidth: 1440,
+      displayHeight: 900,
+      axNodes: [
+        {
+          id: `ax_s${screenStage}`,
+          role: 'AXButton',
+          title: `Button ${screenStage}`,
+          enabled: true,
+          focused: false,
+          frame: { x: 100, y: 100, width: 80, height: 30 },
+          children: [],
+        },
+      ],
+      nodeCount: 10,
+      extractDurationMs: 4,
+    }),
+    captureFrame: async () => { throw new Error('unused'); },
+    setBlacklist: async () => {},
+    click: async () => { screenStage += 1; },
+    typeText: async () => {},
+    scroll: async () => {},
+    drawOverlay: async () => {},
+    updateHUD: async () => {},
+    resetAbort: async () => {},
+  };
+
+  const engine = new GravityDiveEngine({ ...DEFAULT_CONFIG, dataDir: tmpDir, provider: 'demo' }, mockAdapter);
+  let callNum = 0;
+  engine.provider.planFromAX = async (_goal, _app, _nodes, _notes, history) => {
+    callNum += 1;
+    if (callNum === 1) {
+      return {
+        action: { type: 'click', tier: 'L1_AX_SEMANTIC', x: 140, y: 115, intent: 'Open Appearance', confidence: 0.9 },
+        inputTokens: 100,
+        outputTokens: 20,
+      };
+    }
+    if (callNum === 2) {
+      assert.deepEqual(history, ['Open Appearance']);
+      return {
+        action: { type: 'click', tier: 'L1_AX_SEMANTIC', x: 140, y: 115, intent: 'Select Dark Theme', confidence: 0.9 },
+        inputTokens: 100,
+        outputTokens: 20,
+      };
+    }
+    assert.deepEqual(history, ['Open Appearance', 'Select Dark Theme']);
+    return {
+      action: { type: 'done', tier: 'L1_AX_SEMANTIC', intent: 'Dark mode enabled', confidence: 0.99 },
+      inputTokens: 80,
+      outputTokens: 15,
+    };
+  };
+
+  const loopRes = await engine.executeGoalLoop('Enable multi-step appearance settings', {
+    mode: 'act',
+    maxSteps: 5,
+    settleDelayMs: 1,
+  });
+
+  assert.equal(loopRes.status, 'completed');
+  assert.equal(loopRes.totalSteps, 3);
+  assert.equal(screenStage, 2);
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

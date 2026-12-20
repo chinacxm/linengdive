@@ -139,6 +139,7 @@
         </div>
       </div>
       <div class="pills">
+        <button id="toggle-voice" data-i18n="btnVoice">开启 Live 语音</button>
         <button id="toggle-lang">EN / 中文</button>
         <div class="pills" id="status-pills">
           <span class="pill err">…</span>
@@ -281,6 +282,8 @@
         btnSave: '保存配置',
         btnTest: '测试连通性',
         btnRefresh: '刷新状态',
+        btnVoice: '开启 Live 语音',
+        btnVoiceStop: '关闭 Live 语音',
         sec2: '2. 隐私保护与安全门禁',
         lblPrivacy: '采集隐私模式',
         chkConfirm: '高危操作（删除/发送/支付/密码）强制人工确认',
@@ -321,6 +324,8 @@
         btnSave: 'Save Settings',
         btnTest: 'Test Connection',
         btnRefresh: 'Refresh',
+        btnVoice: 'Start Live Voice',
+        btnVoiceStop: 'Stop Live Voice',
         sec2: '2. Privacy Shield & Safety Gates',
         lblPrivacy: 'Capture Privacy Mode',
         chkConfirm: 'Require confirmation for delete / send / pay / password actions',
@@ -350,6 +355,16 @@
 
     let state = null;
     let lang = 'zh';
+    let voiceActive = false;
+
+    function esc(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
     function t(key) {
       return (DICT[lang] && DICT[lang][key]) || DICT.zh[key] || key;
@@ -363,6 +378,7 @@
         const k = el.getAttribute('data-i18n');
         if (k) el.textContent = t(k);
       });
+      document.getElementById('toggle-voice').textContent = voiceActive ? t('btnVoiceStop') : t('btnVoice');
     }
 
     async function api(path, opts = {}) {
@@ -376,7 +392,7 @@
     }
 
     function pill(label, ok) {
-      return `<span class="pill ${ok ? 'ok' : 'err'}">${label}</span>`;
+      return `<span class="pill ${ok ? 'ok' : 'err'}">${esc(label)}</span>`;
     }
 
     function updateProviderFields(provider) {
@@ -414,13 +430,13 @@
       document.getElementById('appNotesEnabled').checked = !!c.appNotesEnabled;
 
       document.getElementById('blacklist-list').innerHTML = (c.appBlacklist || []).map(id =>
-        `<div class="row-between"><code>${id}</code><button data-rm-bl="${id}">${t('remove')}</button></div>`
-      ).join('') || `<div class="row-between">${t('emptyBl')}</div>`;
+        `<div class="row-between"><code>${esc(id)}</code><button data-rm-bl="${esc(id)}">${esc(t('remove'))}</button></div>`
+      ).join('') || `<div class="row-between">${esc(t('emptyBl'))}</div>`;
 
       const notesEntries = Object.entries(state.appNotes || {});
       document.getElementById('notes-list').innerHTML = notesEntries.map(([app, list]) =>
-        `<div class="row-between"><div><strong>${app}</strong>: ${list.join('; ')}</div><button data-rm-note="${app}">${t('del')}</button></div>`
-      ).join('') || `<div class="row-between">${t('emptyNotes')}</div>`;
+        `<div class="row-between"><div><strong>${esc(app)}</strong>: ${esc((list || []).join('; '))}</div><button data-rm-note="${esc(app)}">${esc(t('del'))}</button></div>`
+      ).join('') || `<div class="row-between">${esc(t('emptyNotes'))}</div>`;
 
       const cost = state.cost || {};
       document.getElementById('cost-summary').textContent = lang === 'zh'
@@ -428,12 +444,12 @@
         : `Estimated today: $${Number(cost.totalEstimatedUsd || 0).toFixed(4)} / Budget cap $${Number(cost.dailyBudgetUsd || 1).toFixed(2)}`;
 
       document.getElementById('traces-list').innerHTML = (state.traces || []).slice(0, 10).map(tr =>
-        `<div class="row-between"><div><strong>${tr.appName || 'App'}</strong> · ${tr.action?.intent || ''}</div><code>${tr.tier} / ${tr.outcome}</code></div>`
-      ).join('') || `<div class="row-between">${t('emptyTraces')}</div>`;
+        `<div class="row-between"><div><strong>${esc(tr.appName || 'App')}</strong> · ${esc(tr.action?.intent || '')}</div><code>${esc(tr.tier)} / ${esc(tr.outcome)}</code></div>`
+      ).join('') || `<div class="row-between">${esc(t('emptyTraces'))}</div>`;
 
       document.getElementById('skills-list').innerHTML = (state.skills || []).map(s =>
-        `<div class="row-between"><div><strong>${s.name}</strong> (${(s.steps || []).length})</div><button class="primary" data-replay="${s.id}">${t('replay')}</button></div>`
-      ).join('') || `<div class="row-between">${t('emptySkills')}</div>`;
+        `<div class="row-between"><div><strong>${esc(s.name)}</strong> (${Number((s.steps || []).length)})</div><button class="primary" data-replay="${esc(s.id)}">${esc(t('replay'))}</button></div>`
+      ).join('') || `<div class="row-between">${esc(t('emptySkills'))}</div>`;
     }
 
     async function refresh() {
@@ -461,6 +477,14 @@
       document.getElementById('model-toast').textContent = t('saved');
       render();
     }
+
+    document.getElementById('toggle-voice').addEventListener('click', async () => {
+      const next = !voiceActive;
+      const res = await api('/api/voice/toggle', { method: 'POST', body: JSON.stringify({ enabled: next }) });
+      voiceActive = Boolean(res.voiceActive);
+      document.getElementById('toggle-voice').textContent = voiceActive ? t('btnVoiceStop') : t('btnVoice');
+      document.getElementById('model-toast').textContent = (res.ok ? '✓ ' : '✗ ') + (res.detail || '');
+    });
 
     document.getElementById('toggle-lang').addEventListener('click', async () => {
       lang = lang === 'zh' ? 'en' : 'zh';

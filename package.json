@@ -1,6 +1,6 @@
 {
   "name": "linengdive",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Dual-brain real-time desktop control, screen guidance, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
   "type": "module",

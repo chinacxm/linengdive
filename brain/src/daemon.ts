@@ -36,12 +36,21 @@ export function createDaemonController(
   let active = true;
   let runningGoal = false;
   let reconnectTimer: NodeJS.Timeout | null = null;
+  let liveVideoTimer: NodeJS.Timeout | null = null;
   let liveSession: GeminiLiveSession | null = null;
 
   const handoffToAntigravity = opts.onAgentHandoff ?? defaultAgentApiHandoff;
 
+  function stopLiveVideoLoop(): void {
+    if (liveVideoTimer) {
+      clearInterval(liveVideoTimer);
+      liveVideoTimer = null;
+    }
+  }
+
   async function toggleLiveVoice(enabled: boolean): Promise<{ ok: boolean; voiceActive: boolean; detail: string }> {
     if (!enabled) {
+      stopLiveVideoLoop();
       liveSession?.close();
       liveSession = null;
       await ipc.stopAudio().catch(() => {});
@@ -49,6 +58,7 @@ export function createDaemonController(
       return { ok: true, voiceActive: false, detail: 'Live voice stopped.' };
     }
     if (!engine.config.geminiApiKey) {
+      stopLiveVideoLoop();
       await ipc.stopAudio().catch(() => {});
       return {
         ok: false,
@@ -57,6 +67,7 @@ export function createDaemonController(
       };
     }
     try {
+      stopLiveVideoLoop();
       liveSession?.close();
       liveSession = new GeminiLiveSession(engine.config, {
         onAudioOutput: (b64) => {
@@ -79,13 +90,26 @@ export function createDaemonController(
         onStateChange: (st) => {
           if (st === 'connected') {
             void ipc.updateHUD('listening', 'Live 语音已连接 · 随时开口说话').catch(() => {});
+          } else if (st === 'closed') {
+            stopLiveVideoLoop();
           }
         },
       });
       liveSession.connect();
       await ipc.startAudio();
-      return { ok: true, voiceActive: true, detail: 'Live voice started (16kHz in / 24kHz out).' };
+      // Stream screen context at up to 1 FPS (frame-diff gated inside liveSession, skipped in ax_only mode)
+      liveVideoTimer = setInterval(() => {
+        if (!liveSession || engine.config.privacyMode === 'ax_only') return;
+        void ipc
+          .captureFrame({ maxDimension: 768, activeWindowOnly: false })
+          .then((frame) => {
+            liveSession?.sendVideoFrame(frame.jpegBase64, frame.frameHash);
+          })
+          .catch(() => {});
+      }, 1050);
+      return { ok: true, voiceActive: true, detail: 'Live voice + 1 FPS screen stream started (16kHz in / 24kHz out).' };
     } catch (err) {
+      stopLiveVideoLoop();
       liveSession?.close();
       liveSession = null;
       return { ok: false, voiceActive: false, detail: err instanceof Error ? err.message : String(err) };
@@ -208,6 +232,7 @@ export function createDaemonController(
     },
     stop(): void {
       active = false;
+      stopLiveVideoLoop();
       liveSession?.close();
       liveSession = null;
       if (reconnectTimer) {

@@ -186,6 +186,15 @@
     let currentPrivacy = 'hybrid';
     let rpcSeq = 0;
 
+    function esc(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     function callAppTool(name, args) {
       const id = 'app_' + (++rpcSeq);
       setNote('正在执行 ' + name + '…');
@@ -226,17 +235,17 @@
 
       const bl = document.getElementById('blacklist');
       bl.innerHTML = (data.appBlacklist || []).map(id =>
-        `<div class="row"><code>${id}</code><button data-remove-bundle="${id}">移除</button></div>`
+        `<div class="row"><code>${esc(id)}</code><button data-remove-bundle="${esc(id)}">移除</button></div>`
       ).join('') || '<div class="row">暂无屏蔽应用</div>';
 
       const tr = document.getElementById('traces');
       tr.innerHTML = (data.traces || []).slice(0, 12).map(t =>
-        `<div class="row"><div><strong>${t.appName || 'App'}</strong> · ${t.action?.intent || ''}</div><code>${t.tier} / ${t.outcome}</code></div>`
+        `<div class="row"><div><strong>${esc(t.appName || 'App')}</strong> · ${esc(t.action?.intent || '')}</div><code>${esc(t.tier)} / ${esc(t.outcome)}</code></div>`
       ).join('') || '<div class="row">暂无执行轨迹</div>';
 
       const sk = document.getElementById('skills');
       sk.innerHTML = (data.skills || []).map(s =>
-        `<div class="row"><div><strong>${s.name}</strong> · ${s.description || ''}</div><button class="primary" data-replay-skill="${s.id}">回放</button></div>`
+        `<div class="row"><div><strong>${esc(s.name)}</strong> · ${esc(s.description || '')}</div><button class="primary" data-replay-skill="${esc(s.id)}">回放</button></div>`
       ).join('') || '<div class="row">暂无录制 Skill</div>';
     }
 

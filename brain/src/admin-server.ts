@@ -138,14 +138,22 @@ export async function startAdminServer(
     try {
       if (method === 'GET' && (url === '/' || url === '/index.html')) {
         const html = injectSessionToken(fs.readFileSync(ADMIN_HTML_PATH, 'utf8'), sessionToken);
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
+        });
         res.end(html);
         return;
       }
 
       if (method === 'GET' && (url === '/help' || url === '/help.html')) {
         const html = injectSessionToken(fs.readFileSync(HELP_HTML_PATH, 'utf8'), sessionToken);
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
+        });
         res.end(html);
         return;
       }
@@ -172,6 +180,7 @@ export async function startAdminServer(
         if (typeof body.l2Model === 'string' && body.l2Model.trim()) engine.config.l2Model = body.l2Model.trim();
         if (typeof body.dailyBudgetUsd === 'number' && body.dailyBudgetUsd > 0) {
           engine.config.dailyBudgetUsd = body.dailyBudgetUsd;
+          engine.costTracker.setDailyBudget(body.dailyBudgetUsd);
         }
         if (body.privacyMode === 'hybrid' || body.privacyMode === 'ax_only') {
           engine.config.privacyMode = body.privacyMode;

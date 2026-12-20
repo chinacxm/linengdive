@@ -142,19 +142,23 @@ export class UnifiedModelProvider {
     appName: string,
     nodes: AXNode[],
     appNotes: string[] = [],
+    stepHistory: string[] = [],
   ): Promise<ModelPlanResult> {
     if (this.config.provider === 'demo') {
       return this.planDemo(goal, nodes, 'L1_AX_SEMANTIC');
     }
+    const goalWithHistory = stepHistory.length
+      ? `${goal}\n[Already completed steps: ${stepHistory.join(' -> ')}. If the overall goal is now satisfied, return {"type":"done","intent":"Goal complete","confidence":0.95}.]`
+      : goal;
     if (isSubscriptionProvider(this.config.provider)) {
-      return this.planViaSubscriptionCLI(goal, appName, nodes, appNotes);
+      return this.planViaSubscriptionCLI(goalWithHistory, appName, nodes, appNotes);
     }
     if (this.config.provider === 'openai_compat') {
-      return this.callOpenAICompatAX(goal, appName, nodes, appNotes);
+      return this.callOpenAICompatAX(goalWithHistory, appName, nodes, appNotes);
     }
     const enrichedGoal = appNotes.length
-      ? `${goal}\n[Per-app notes for ${appName}: ${appNotes.join(' | ')}]`
-      : goal;
+      ? `${goalWithHistory}\n[Per-app notes for ${appName}: ${appNotes.join(' | ')}]`
+      : goalWithHistory;
     return this.gemini.planFromAX(enrichedGoal, appName, nodes);
   }
 
@@ -163,19 +167,23 @@ export class UnifiedModelProvider {
     appName: string,
     frame: CaptureFrame,
     appNotes: string[] = [],
+    stepHistory: string[] = [],
   ): Promise<ModelPlanResult> {
     if (this.config.provider === 'demo') {
       return this.planDemo(goal, [], 'L2_VISUAL_CU');
     }
+    const goalWithHistory = stepHistory.length
+      ? `${goal}\n[Already completed steps: ${stepHistory.join(' -> ')}. If the overall goal is now satisfied, return {"type":"done","intent":"Goal complete","confidence":0.95}.]`
+      : goal;
     if (isSubscriptionProvider(this.config.provider)) {
-      return this.planVisualViaSubscriptionCLI(goal, appName, frame, appNotes);
+      return this.planVisualViaSubscriptionCLI(goalWithHistory, appName, frame, appNotes);
     }
     if (this.config.provider === 'openai_compat') {
-      return this.callOpenAICompatVisual(goal, appName, frame, appNotes);
+      return this.callOpenAICompatVisual(goalWithHistory, appName, frame, appNotes);
     }
     const enrichedGoal = appNotes.length
-      ? `${goal}\n[Per-app notes for ${appName}: ${appNotes.join(' | ')}]`
-      : goal;
+      ? `${goalWithHistory}\n[Per-app notes for ${appName}: ${appNotes.join(' | ')}]`
+      : goalWithHistory;
     return this.gemini.planFromScreenshot(enrichedGoal, appName, frame);
   }
 
@@ -240,7 +248,7 @@ export class UnifiedModelProvider {
         .filter(Boolean)
         .join('\n');
 
-      const raw = await this.invokeSubscriptionCLI(this.config.provider, prompt, 45000);
+      const raw = await this.invokeSubscriptionCLI(this.config.provider, prompt, 45000, tmpImg);
       const parsed = extractFirstJsonObject(raw) as Partial<DesktopAction>;
       return {
         action: {
@@ -265,6 +273,7 @@ export class UnifiedModelProvider {
     kind: ModelProviderKind,
     prompt: string,
     timeoutMs: number,
+    imagePath?: string,
   ): Promise<string> {
     const home = os.homedir();
     const env = {
@@ -277,7 +286,7 @@ export class UnifiedModelProvider {
 
     if (kind === 'codex_cli') {
       binary = resolveBinaryPath('codex') || 'codex';
-      args = ['exec', prompt];
+      args = imagePath ? ['exec', '-i', imagePath, prompt] : ['exec', prompt];
     } else if (kind === 'gemini_cli') {
       binary = resolveBinaryPath('gemini') || 'gemini';
       args = ['-p', prompt];

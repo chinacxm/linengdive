@@ -32,6 +32,8 @@ private struct FloatingHUDView: View {
         case .acting: return .blue
         case .guiding: return .purple
         case .confirming: return .yellow
+        case .completed: return .green
+        case .error: return .red
         case .stopped: return .red
         }
     }

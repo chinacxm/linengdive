@@ -8,6 +8,7 @@ public struct CaptureResult: Codable, Sendable {
     public let jpegBase64: String
     public let width: Int
     public let height: Int
+    public let sourceRect: RectDTO
     public let byteSize: Int
     public let frameHash: String
     public let excludedBundleIds: [String]
@@ -65,6 +66,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
         let filter: SCContentFilter
         let targetWidth: Int
         let targetHeight: Int
+        let sourceRect: RectDTO
 
         if activeWindowOnly,
            let win = content.windows.first(where: {
@@ -74,6 +76,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
             filter = SCContentFilter(desktopIndependentWindow: win)
             targetWidth = Int(win.frame.width)
             targetHeight = Int(win.frame.height)
+            sourceRect = RectDTO(win.frame)
         } else {
             filter = SCContentFilter(
                 display: display,
@@ -82,6 +85,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
             )
             targetWidth = display.width
             targetHeight = display.height
+            sourceRect = RectDTO(x: 0, y: 0, width: Double(display.width), height: Double(display.height))
         }
 
         let scale = min(1.0, Double(maxDimension) / Double(max(targetWidth, targetHeight)))
@@ -128,6 +132,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
             jpegBase64: jpegData.base64EncodedString(),
             width: outW,
             height: outH,
+            sourceRect: sourceRect,
             byteSize: jpegData.count,
             frameHash: hash,
             excludedBundleIds: getExcludedBundleIds()

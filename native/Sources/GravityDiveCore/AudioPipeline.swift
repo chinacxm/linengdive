@@ -34,9 +34,11 @@ public final class AudioPipeline: @unchecked Sendable {
 
     public func start() throws {
         guard !isCapturing else { return }
+        let inputNode = engine.inputNode
+        // Enable Apple hardware Voice Processing AEC so 24kHz playback does not trigger mic VAD feedback
+        try? inputNode.setVoiceProcessingEnabled(true)
         ensurePlayerAttached()
 
-        let inputNode = engine.inputNode
         let hwFormat = inputNode.outputFormat(forBus: 0)
         guard let targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatInt16,

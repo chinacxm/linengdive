@@ -25,3 +25,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Swift 6 native package
         run: swift build --package-path native
+      - name: Run Swift native unit tests
+        run: swift test --package-path native

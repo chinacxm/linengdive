@@ -34,6 +34,7 @@ export interface CaptureFrame {
   jpegBase64: string;
   width: number;
   height: number;
+  sourceRect?: Rect;
   byteSize: number;
   frameHash: string;
   excludedBundleIds: string[];

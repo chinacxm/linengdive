@@ -233,5 +233,7 @@ public enum HUDState: String, Codable, Sendable {
     case acting
     case guiding
     case confirming
+    case completed
+    case error
     case stopped
 }
