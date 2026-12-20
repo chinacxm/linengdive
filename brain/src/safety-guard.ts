@@ -1,4 +1,4 @@
-import type { DesktopAction, DesktopContext, GravityDiveConfig, SafetyDecision } from './types.ts';
+import type { DesktopAction, DesktopContext, LinengDiveConfig, SafetyDecision } from './types.ts';
 
 const HIGH_RISK_VERBS: Array<{ pattern: RegExp; rule: string }> = [
   { pattern: /\b(delete|remove|erase|trash|rm\s+-rf|uninstall|purge)\b/i, rule: 'destructive_delete' },
@@ -12,9 +12,9 @@ const HIGH_RISK_VERBS: Array<{ pattern: RegExp; rule: string }> = [
 ];
 
 export class SafetyGuard {
-  private readonly config: GravityDiveConfig;
+  private readonly config: LinengDiveConfig;
 
-  constructor(config: GravityDiveConfig) {
+  constructor(config: LinengDiveConfig) {
     this.config = config;
   }
 

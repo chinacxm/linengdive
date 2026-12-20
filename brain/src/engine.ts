@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type {
   DesktopAction,
   DesktopContext,
-  GravityDiveConfig,
+  LinengDiveConfig,
   NativeAdapter,
   SafetyDecision,
   TraceEntry,
@@ -75,12 +75,12 @@ function contextSignature(ctx: DesktopContext): string {
 }
 
 /**
- * GravityDive Fast Reflex Engine orchestrator.
+ * linengdive Fast Reflex Engine orchestrator.
  * Keeps high-frequency observe -> ground -> safety -> act loops local
  * so Antigravity's main context stays lean and responsive.
  */
-export class GravityDiveEngine {
-  readonly config: GravityDiveConfig;
+export class LinengDiveEngine {
+  readonly config: LinengDiveConfig;
   readonly adapter: NativeAdapter;
   readonly safetyGuard: SafetyGuard;
   readonly costTracker: CostTracker;
@@ -94,7 +94,7 @@ export class GravityDiveEngine {
 
   private aborted = false;
 
-  constructor(config: GravityDiveConfig, adapter: NativeAdapter) {
+  constructor(config: LinengDiveConfig, adapter: NativeAdapter) {
     this.config = config;
     this.adapter = adapter;
     this.safetyGuard = new SafetyGuard(config);

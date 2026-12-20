@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createDaemonController } from '../src/daemon.ts';
-import { GravityDiveEngine } from '../src/engine.ts';
+import { LinengDiveEngine } from '../src/engine.ts';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import type { DesktopContext, NativeAdapter } from '../src/types.ts';
 import type { UnixIPCClient } from '../src/ipc-client.ts';
@@ -39,7 +39,7 @@ test('DaemonController routes antigravity mode to agentapi handoff and handles e
     resetAbort: async () => {},
   };
 
-  const engine = new GravityDiveEngine({ ...DEFAULT_CONFIG, dataDir: tmpDir }, mockAdapter);
+  const engine = new LinengDiveEngine({ ...DEFAULT_CONFIG, dataDir: tmpDir }, mockAdapter);
   const controller = createDaemonController(engine, mockAdapter as unknown as UnixIPCClient, {
     onAgentHandoff: async (prompt) => {
       handoffs.push(prompt);

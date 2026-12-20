@@ -5,7 +5,7 @@ import AppKit
 /// Synthesizes OS input events tagged with a Magic Tag and runs a passive CGEventTap
 /// kill-switch that detects physical mouse movement (> threshold) or double-Esc within ~10ms.
 public final class InputController: @unchecked Sendable {
-    public static let magicTag: Int64 = 0x4752_4156_4449_5645 // "GRAVDIVE"
+    public static let magicTag: Int64 = 0x4C4E_4449_5645_0001 // "LNDIVE"
 
     private let lock = NSLock()
     private var eventTap: CFMachPort?
@@ -207,7 +207,7 @@ public final class InputController: @unchecked Sendable {
     private func ensureNotAborted() throws {
         if isAborted() {
             throw NSError(
-                domain: "GravityDive.Input",
+                domain: "linengdive.Input",
                 code: 499,
                 userInfo: [NSLocalizedDescriptionKey: "Emergency stop active"]
             )

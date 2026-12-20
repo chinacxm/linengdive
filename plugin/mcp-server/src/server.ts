@@ -3,25 +3,25 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  GravityDiveEngine,
+  LinengDiveEngine,
   UnixIPCClient,
   loadConfig,
   saveConfig,
 } from '../../../brain/src/index.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DASHBOARD_URI = 'ui://gravity-dive/dashboard.html';
+const DASHBOARD_URI = 'ui://linengdive/dashboard.html';
 const DASHBOARD_HTML_PATH = path.resolve(__dirname, '../../mcp-app/dashboard.html');
 
 const config = loadConfig();
 const ipc = new UnixIPCClient(config.socketPath);
-const engine = new GravityDiveEngine(config, ipc);
+const engine = new LinengDiveEngine(config, ipc);
 
 function readDashboardHtml(): string {
   try {
     return fs.readFileSync(DASHBOARD_HTML_PATH, 'utf8');
   } catch {
-    return '<html><body><h1>GravityDive Dashboard missing</h1></body></html>';
+    return '<html><body><h1>linengdive Dashboard missing</h1></body></html>';
   }
 }
 
@@ -78,15 +78,15 @@ const TOOLS = [
   },
   {
     name: 'desktop_get_dashboard',
-    title: 'GravityDive Dashboard',
-    description: 'Opens the interactive GravityDive dashboard (audit timeline, Skills, privacy blacklist, cost meter).',
+    title: 'linengdive Dashboard',
+    description: 'Opens the interactive linengdive dashboard (audit timeline, Skills, privacy blacklist, cost meter).',
     inputSchema: { type: 'object', properties: {} },
     _meta: {
       ui: { resourceUri: DASHBOARD_URI },
       'com.google.antigravity/ui': {
         entrypoints: [
-          { type: 'aux_pane', title: 'GravityDive' },
-          { type: 'global', title: 'GravityDive' },
+          { type: 'aux_pane', title: 'linengdive' },
+          { type: 'global', title: 'linengdive' },
         ],
       },
     },
@@ -94,7 +94,7 @@ const TOOLS = [
   {
     name: 'app_update_privacy',
     title: 'Update Privacy Settings (App Only)',
-    description: 'Updates privacyMode or appBlacklist from the GravityDive MCP App dashboard.',
+    description: 'Updates privacyMode or appBlacklist from the linengdive MCP App dashboard.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -108,14 +108,14 @@ const TOOLS = [
   {
     name: 'app_clear_traces',
     title: 'Clear Audit Traces (App Only)',
-    description: 'Clears local GravityDive JSONL audit traces.',
+    description: 'Clears local linengdive JSONL audit traces.',
     inputSchema: { type: 'object', properties: {} },
     _meta: { ui: { visibility: ['app'] } },
   },
   {
     name: 'app_replay_skill',
     title: 'Replay Skill (App Only)',
-    description: 'Replays a recorded Skill from the GravityDive MCP App dashboard.',
+    description: 'Replays a recorded Skill from the linengdive MCP App dashboard.',
     inputSchema: {
       type: 'object',
       properties: { idOrName: { type: 'string' } },
@@ -134,7 +134,7 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
     const online = await ipc.ping();
     if (!online) {
       return {
-        content: [{ type: 'text', text: 'GravityDive native daemon is offline. Start GravityDiveApp to inspect live AX context.' }],
+        content: [{ type: 'text', text: 'linengdive native daemon is offline. Start LinengDiveApp to inspect live AX context.' }],
         structuredContent: { daemonOnline: false, socketPath: config.socketPath },
       };
     }
@@ -217,7 +217,7 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
     return {
       content: [{
         type: 'text',
-        text: `GravityDive Dashboard · Daemon: ${daemonOnline ? 'ONLINE' : 'OFFLINE'} · Privacy: ${config.privacyMode} · Traces: ${traces.length} · Skills: ${skills.length} · Est. cost: $${cost.totalEstimatedUsd.toFixed(4)}`,
+        text: `linengdive Dashboard · Daemon: ${daemonOnline ? 'ONLINE' : 'OFFLINE'} · Privacy: ${config.privacyMode} · Traces: ${traces.length} · Skills: ${skills.length} · Est. cost: $${cost.totalEstimatedUsd.toFixed(4)}`,
       }],
       structuredContent: dashboardData,
     };
@@ -278,7 +278,7 @@ rl.on('line', async (line) => {
           tools: {},
           resources: {},
         },
-        serverInfo: { name: 'gravity-dive-desktop', version: '0.1.0' },
+        serverInfo: { name: 'linengdive-desktop', version: '0.1.0' },
       },
     });
     return;
@@ -304,7 +304,7 @@ rl.on('line', async (line) => {
         resources: [
           {
             uri: DASHBOARD_URI,
-            name: 'GravityDive Dashboard',
+            name: 'linengdive Dashboard',
             mimeType: 'text/html;profile=mcp-app',
             _meta: { ui: { prefersBorder: false } },
           },

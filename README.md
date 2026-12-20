@@ -2,7 +2,7 @@
 
 对标 **ChatGPT Skydive** 与 **Freefall** 的 **Antigravity 双脑混合桌面实时操控软件**（macOS 首发，Swift 6 + TypeScript + MCP App）。
 
-> 完整图文使用说明见 [HELP.md](./HELP.md)，或启动 `linengdive.app` 后点击菜单栏 `LD → 使用帮助手册…`（`http://127.0.0.1:38420/help`）。
+> 完整图文使用说明见 [HELP.md](./HELP.md)（或 `http://127.0.0.1:38420/help`），实机跨 App 压测数据见 [BENCHMARKS.md](./BENCHMARKS.md)。
 
 ## 架构总览
 
@@ -14,8 +14,8 @@
   - `OverlayWindowController`：全屏透明点击穿透批注层（高亮框、步骤徽章、箭头、虚拟光标）。
   - `FloatingHUDController`：顶部居中 `.nonactivatingPanel` 悬浮胶囊（演练/指导/执行/AGY 切换、一键麦克风开关、费用、Stop、齿轮直达后台）。
   - `OnboardingWindowController`：4 步中英文首次启动引导向导（权限实时体检 + 会员模式引导）。
-  - `IPCServer`：Unix Domain Socket JSON-RPC 2.0 双向服务（`/tmp/gravity-dive.sock`）。
-  - `GravityDivePoC` CLI：Phase 0 权限与 AX 提取延迟基准工具（`npm run poc`）。
+  - `IPCServer`：Unix Domain Socket JSON-RPC 2.0 双向服务（`/tmp/linengdive.sock`）。
+  - `LinengDiveBench` CLI：Phase 0 权限与 AX 提取延迟基准工具（`npm run poc`）。
 - **`brain/`（TypeScript 快脑编排层）**：
   - `HybridRouter`：`L0_DIRECT`（交回 Antigravity Shell/Code/Skill）→ `L1_AX_SEMANTIC`（语义树优先）→ `L2_VISUAL_CU`（自绘应用/稀疏 AX 按需视觉兜底）。
   - `UnifiedModelProvider`：支持 **Codex / Gemini / Antigravity / Claude 会员 CLI 直连（免 Key）**、Google Gemini API、OpenAI 兼容（OpenRouter/DeepSeek/Ollama）及离线 Demo。
@@ -56,8 +56,8 @@ bash scripts/install-plugin.sh
 ## 环境变量
 
 - `GEMINI_API_KEY`：BYOK Google AI Studio API Key（用于 L1 LLM 回退、L2 视觉精定位与 Live 语音）。
-- `GRAVITY_DIVE_SOCKET`：IPC Unix Socket 路径（默认 `/tmp/gravity-dive.sock`）。
-- `GRAVITY_DIVE_DATA_DIR`：本地配置、轨迹与 Skill 存储目录（默认 `~/.gravity-dive`）。
+- `LINENGDIVE_SOCKET`：IPC Unix Socket 路径（默认 `/tmp/linengdive.sock`）。
+- `LINENGDIVE_DATA_DIR`：本地配置、轨迹与 Skill 存储目录（默认 `~/.linengdive`）。
 
 ## macOS 系统权限
 

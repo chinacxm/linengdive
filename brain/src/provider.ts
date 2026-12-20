@@ -1,20 +1,58 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import type {
   AXNode,
   CaptureFrame,
   CLIAccountStatus,
   DesktopAction,
-  GravityDiveConfig,
+  LinengDiveConfig,
   ModelProviderKind,
 } from './types.ts';
 import { GeminiClient, type ModelPlanResult } from './gemini-client.ts';
 import { flattenAXNodes } from './router.ts';
 
-const execFileAsync = promisify(execFile);
+function runProcessClosedStdin(
+  binary: string,
+  args: string[],
+  opts: { timeoutMs: number; env: NodeJS.ProcessEnv; cwd: string },
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(binary, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: opts.env,
+      cwd: opts.cwd,
+    });
+    let stdout = '';
+    let stderr = '';
+    let finished = false;
+    const timer = setTimeout(() => {
+      if (!finished) {
+        finished = true;
+        child.kill('SIGTERM');
+        reject(new Error(`CLI timed out after ${opts.timeoutMs}ms`));
+      }
+    }, opts.timeoutMs);
+
+    child.stdout.on('data', (d) => { stdout += String(d); });
+    child.stderr.on('data', (d) => { stderr += String(d); });
+    child.once('error', (err) => {
+      if (!finished) {
+        finished = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    });
+    child.once('close', (status) => {
+      if (!finished) {
+        finished = true;
+        clearTimeout(timer);
+        resolve({ status, stdout: stdout.trim(), stderr: stderr.trim() });
+      }
+    });
+  });
+}
 
 const CLI_PROVIDERS: Array<{ id: CLIAccountStatus['id']; label: string; binary: string }> = [
   { id: 'codex_cli', label: 'ChatGPT / Codex 会员 (codex CLI)', binary: 'codex' },
@@ -87,10 +125,10 @@ function extractFirstJsonObject(raw: string): Record<string, unknown> {
  * - Zero-key offline mode: 'demo'
  */
 export class UnifiedModelProvider {
-  private readonly config: GravityDiveConfig;
+  private readonly config: LinengDiveConfig;
   private readonly gemini: GeminiClient;
 
-  constructor(config: GravityDiveConfig) {
+  constructor(config: LinengDiveConfig) {
     this.config = config;
     this.gemini = new GeminiClient(config);
   }
@@ -124,7 +162,7 @@ export class UnifiedModelProvider {
         const text = await this.invokeSubscriptionCLI(
           this.config.provider,
           'Reply with ONLY this JSON: {"ok":true}',
-          20000,
+          35000,
         );
         return { ok: true, detail: `${entry.label} 连通成功 (${bin}) · 返回: ${text.slice(0, 80)}` };
       } catch (err) {
@@ -201,7 +239,7 @@ export class UnifiedModelProvider {
       cy: Math.round(n.frame.y + n.frame.height / 2),
     }));
     const prompt = [
-      `You are GravityDive desktop grounding planner. Do NOT run any tools; output ONLY a single raw JSON object.`,
+      `You are linengdive desktop grounding planner. Do NOT run any tools; output ONLY a single raw JSON object.`,
       `Active app: ${appName}.`,
       appNotes.length ? `Per-app notes: ${appNotes.join(' | ')}` : '',
       `Goal: ${goal}`,
@@ -236,7 +274,7 @@ export class UnifiedModelProvider {
     frame: CaptureFrame,
     appNotes: string[],
   ): Promise<ModelPlanResult> {
-    const tmpImg = path.join(os.tmpdir(), `gravity-dive-frame-${Date.now()}.jpg`);
+    const tmpImg = path.join(os.tmpdir(), `linengdive-frame-${Date.now()}.jpg`);
     fs.writeFileSync(tmpImg, Buffer.from(frame.jpegBase64, 'base64'));
     try {
       const prompt = [
@@ -278,18 +316,26 @@ export class UnifiedModelProvider {
     const home = os.homedir();
     const env = {
       ...process.env,
+      GEMINI_CLI_TRUST_WORKSPACE: 'true',
       PATH: `${path.join(home, '.local', 'bin')}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${process.env.PATH ?? ''}`,
     };
 
     let binary = '';
     let args: string[] = [];
+    let codexOutFile: string | null = null;
 
     if (kind === 'codex_cli') {
       binary = resolveBinaryPath('codex') || 'codex';
-      args = imagePath ? ['exec', '-i', imagePath, prompt] : ['exec', prompt];
+      codexOutFile = path.join(os.tmpdir(), `linengdive-codex-out-${Date.now()}.txt`);
+      // Skip git repo check, capture last message cleanly via -o, cap reasoning effort for speed
+      args = ['exec', '--skip-git-repo-check', '-c', 'model_reasoning_effort=low', '-o', codexOutFile];
+      if (imagePath) {
+        args.push('-i', imagePath);
+      }
+      args.push(prompt);
     } else if (kind === 'gemini_cli') {
       binary = resolveBinaryPath('gemini') || 'gemini';
-      args = ['-p', prompt];
+      args = ['--skip-trust', '-p', prompt];
       if (this.config.l1Model && !this.config.l1Model.startsWith('gpt')) {
         args.unshift('-m', this.config.l1Model);
       }
@@ -303,12 +349,25 @@ export class UnifiedModelProvider {
       throw new Error(`Not a subscription CLI provider: ${kind}`);
     }
 
-    const { stdout } = await execFileAsync(binary, args, {
-      timeout: timeoutMs,
-      maxBuffer: 4 * 1024 * 1024,
-      env,
-    });
-    return stdout.trim();
+    try {
+      const res = await runProcessClosedStdin(binary, args, {
+        timeoutMs,
+        env,
+        cwd: os.tmpdir(),
+      });
+      if (codexOutFile && fs.existsSync(codexOutFile)) {
+        const captured = fs.readFileSync(codexOutFile, 'utf8').trim();
+        if (captured) return captured;
+      }
+      if (res.stdout) return res.stdout;
+      if (res.stderr && res.stderr.includes('{')) return res.stderr;
+      if (res.status !== 0) {
+        throw new Error(`CLI exited with code ${res.status}: ${(res.stderr || res.stdout).slice(0, 200)}`);
+      }
+      return res.stdout;
+    } finally {
+      if (codexOutFile) fs.rmSync(codexOutFile, { force: true });
+    }
   }
 
   private planDemo(

@@ -1,12 +1,12 @@
 {
-  "display_name": "GravityDive Desktop Daemon",
-  "description": "Runs the GravityDive macOS native companion daemon (HUD, Overlay, AXUIElement, ScreenCaptureKit, CGEventTap kill-switch) when available.",
+  "display_name": "linengdive Desktop Daemon",
+  "description": "Runs the linengdive macOS native companion daemon (HUD, Overlay, AXUIElement, ScreenCaptureKit, CGEventTap kill-switch) when available.",
   "command": "bash",
   "args": [
     "${PLUGIN_ROOT}/scripts/run-daemon.sh"
   ],
   "restart_policy": "on-failure",
   "env": {
-    "GRAVITY_DIVE_SOCKET": "/tmp/gravity-dive.sock"
+    "LINENGDIVE_SOCKET": "/tmp/linengdive.sock"
   }
 }

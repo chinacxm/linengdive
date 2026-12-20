@@ -14,7 +14,7 @@ interface PendingCall {
 }
 
 /**
- * Unix Domain Socket JSON-RPC 2.0 client connecting to the native Swift GravityDiveApp.
+ * Unix Domain Socket JSON-RPC 2.0 client connecting to the native Swift LinengDiveApp.
  * Receives asynchronous emergency-stop and HUD goal submission events.
  */
 export class UnixIPCClient extends EventEmitter implements NativeAdapter {
@@ -24,7 +24,7 @@ export class UnixIPCClient extends EventEmitter implements NativeAdapter {
   private seq = 0;
   private pending = new Map<string, PendingCall>();
 
-  constructor(socketPath: string = '/tmp/gravity-dive.sock') {
+  constructor(socketPath: string = '/tmp/linengdive.sock') {
     super();
     this.socketPath = socketPath;
   }

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { CostTracker } from '../src/cost-tracker.ts';
 import { FrameDiffDetector } from '../src/frame-diff.ts';
 import { SkillRecorder } from '../src/recorder.ts';
-import { GravityDiveEngine, mapFrameCoordToScreen } from '../src/engine.ts';
+import { LinengDiveEngine, mapFrameCoordToScreen } from '../src/engine.ts';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import type { DesktopContext, NativeAdapter, OverlayAnnotation } from '../src/types.ts';
 
@@ -72,7 +72,7 @@ test('SkillRecorder compiles parameterized skill and markdown', () => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('GravityDiveEngine executes AX guide mode and respects emergency abort', async () => {
+test('LinengDiveEngine executes AX guide mode and respects emergency abort', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gd-engine-'));
   const overlays: OverlayAnnotation[] = [];
   const clicks: Array<{ x: number; y: number }> = [];
@@ -112,7 +112,7 @@ test('GravityDiveEngine executes AX guide mode and respects emergency abort', as
     resetAbort: async () => {},
   };
 
-  const engine = new GravityDiveEngine({ ...DEFAULT_CONFIG, dataDir: tmpDir }, mockAdapter);
+  const engine = new LinengDiveEngine({ ...DEFAULT_CONFIG, dataDir: tmpDir }, mockAdapter);
   const guideRes = await engine.executeGoal('Dark Mode', { mode: 'guide' });
   assert.equal(guideRes.status, 'completed');
   assert.equal(guideRes.tierUsed, 'L1_AX_SEMANTIC');
@@ -131,7 +131,7 @@ test('GravityDiveEngine executes AX guide mode and respects emergency abort', as
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('GravityDiveEngine.executeGoalLoop escalates L1 -> L2 when UI state does not change', async () => {
+test('LinengDiveEngine.executeGoalLoop escalates L1 -> L2 when UI state does not change', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gd-loop-'));
   const hudUpdates: Array<{ state: string; text: string }> = [];
 
@@ -172,7 +172,7 @@ test('GravityDiveEngine.executeGoalLoop escalates L1 -> L2 when UI state does no
     resetAbort: async () => {},
   };
 
-  const engine = new GravityDiveEngine(
+  const engine = new LinengDiveEngine(
     { ...DEFAULT_CONFIG, dataDir: tmpDir, geminiApiKey: undefined },
     mockAdapter,
   );
@@ -192,7 +192,7 @@ test('GravityDiveEngine.executeGoalLoop escalates L1 -> L2 when UI state does no
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('GravityDiveEngine.executeGoalLoop completes immediately when UI state progresses', async () => {
+test('LinengDiveEngine.executeGoalLoop completes immediately when UI state progresses', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gd-progress-'));
   let clicked = false;
 
@@ -229,7 +229,7 @@ test('GravityDiveEngine.executeGoalLoop completes immediately when UI state prog
     resetAbort: async () => {},
   };
 
-  const engine = new GravityDiveEngine({ ...DEFAULT_CONFIG, dataDir: tmpDir }, mockAdapter);
+  const engine = new LinengDiveEngine({ ...DEFAULT_CONFIG, dataDir: tmpDir }, mockAdapter);
   const loopRes = await engine.executeGoalLoop('Dark Mode', {
     mode: 'act',
     maxSteps: 3,
@@ -243,7 +243,7 @@ test('GravityDiveEngine.executeGoalLoop completes immediately when UI state prog
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('GravityDiveEngine.executeGoalLoop runs true multi-step LLM workflow until model returns done', async () => {
+test('LinengDiveEngine.executeGoalLoop runs true multi-step LLM workflow until model returns done', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gd-multistep-'));
   let screenStage = 0;
 
@@ -280,7 +280,7 @@ test('GravityDiveEngine.executeGoalLoop runs true multi-step LLM workflow until 
     resetAbort: async () => {},
   };
 
-  const engine = new GravityDiveEngine({ ...DEFAULT_CONFIG, dataDir: tmpDir, provider: 'demo' }, mockAdapter);
+  const engine = new LinengDiveEngine({ ...DEFAULT_CONFIG, dataDir: tmpDir, provider: 'demo' }, mockAdapter);
   let callNum = 0;
   engine.provider.planFromAX = async (_goal, _app, _nodes, _notes, history) => {
     callNum += 1;

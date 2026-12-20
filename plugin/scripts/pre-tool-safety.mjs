@@ -20,13 +20,13 @@ export function evaluateHookPayload(payload) {
     if (item.re.test(text)) {
       return {
         decision: 'force_ask',
-        reason: `GravityDive safety gate flagged high-risk desktop action (${item.rule}). Confirm before executing.`,
+        reason: `linengdive safety gate flagged high-risk desktop action (${item.rule}). Confirm before executing.`,
       };
     }
   }
   return {
     decision: 'allow',
-    reason: 'GravityDive safety gate passed.',
+    reason: 'linengdive safety gate passed.',
   };
 }
 
@@ -41,7 +41,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.stdout.write(
       JSON.stringify({
         decision: 'ask',
-        reason: `GravityDive hook parse error: ${err instanceof Error ? err.message : String(err)}`,
+        reason: `linengdive hook parse error: ${err instanceof Error ? err.message : String(err)}`,
       }) + '\n',
     );
   }

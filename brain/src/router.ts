@@ -1,4 +1,4 @@
-import type { AXNode, DesktopContext, GravityDiveConfig, GroundingTier } from './types.ts';
+import type { AXNode, DesktopContext, LinengDiveConfig, GroundingTier } from './types.ts';
 
 export interface RouteDecision {
   tier: GroundingTier;
@@ -15,9 +15,9 @@ const SHELL_DIRECT_PATTERN =
  * L2_VISUAL_CU   -> Escalate to ScreenCaptureKit + Gemini Computer Use (canvas apps / empty AX / retry)
  */
 export class HybridRouter {
-  private readonly config: GravityDiveConfig;
+  private readonly config: LinengDiveConfig;
 
-  constructor(config: GravityDiveConfig) {
+  constructor(config: LinengDiveConfig) {
     this.config = config;
   }
 

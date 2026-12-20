@@ -24,10 +24,10 @@ fs.writeFileSync(p, s, 'utf8');
 "
 
 # Copy native binary if already built
-if [ -x "${REPO_ROOT}/native/.build/release/GravityDiveApp" ]; then
-  cp "${REPO_ROOT}/native/.build/release/GravityDiveApp" "${TARGET_DIR}/bin/GravityDiveApp"
-elif [ -x "${REPO_ROOT}/native/.build/debug/GravityDiveApp" ]; then
-  cp "${REPO_ROOT}/native/.build/debug/GravityDiveApp" "${TARGET_DIR}/bin/GravityDiveApp"
+if [ -x "${REPO_ROOT}/native/.build/release/LinengDiveApp" ]; then
+  cp "${REPO_ROOT}/native/.build/release/LinengDiveApp" "${TARGET_DIR}/bin/LinengDiveApp"
+elif [ -x "${REPO_ROOT}/native/.build/debug/LinengDiveApp" ]; then
+  cp "${REPO_ROOT}/native/.build/debug/LinengDiveApp" "${TARGET_DIR}/bin/LinengDiveApp"
 fi
 
-echo "[gravity-dive] Installed! Manage it in Antigravity Customizations/Plugins."
+echo "[linengdive] Installed! Manage it in Antigravity Customizations/Plugins."

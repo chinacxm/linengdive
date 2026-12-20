@@ -1,5 +1,5 @@
 {
-  "gravity-dive-safety-gate": {
+  "linengdive-safety-gate": {
     "enabled": true,
     "PreToolUse": [
       {

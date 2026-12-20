@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { AppNotesStore } from '../src/app-notes.ts';
 import { startAdminServer } from '../src/admin-server.ts';
 import { DEFAULT_CONFIG } from '../src/config.ts';
-import { GravityDiveEngine } from '../src/engine.ts';
+import { LinengDiveEngine } from '../src/engine.ts';
 import type { DesktopContext, NativeAdapter, OverlayAnnotation } from '../src/types.ts';
 
 test('AppNotesStore stores per-app notes scoped by appName or bundleId', () => {
@@ -61,7 +61,7 @@ test('Dry-Run + Demo mode highlights overlay without clicking', async () => {
     resetAbort: async () => {},
   };
 
-  const engine = new GravityDiveEngine(
+  const engine = new LinengDiveEngine(
     { ...DEFAULT_CONFIG, dataDir: tmpDir, provider: 'demo', geminiApiKey: undefined },
     mockAdapter,
   );
@@ -101,7 +101,7 @@ test('AdminServer serves HTML UI and handles config, notes, and dry-run API call
     resetAbort: async () => {},
   };
 
-  const engine = new GravityDiveEngine(
+  const engine = new LinengDiveEngine(
     { ...DEFAULT_CONFIG, dataDir: tmpDir, provider: 'demo', adminPort: 0 },
     mockAdapter,
   );

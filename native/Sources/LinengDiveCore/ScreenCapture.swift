@@ -40,7 +40,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
     ) async throws -> CaptureResult {
         guard CGPreflightScreenCaptureAccess() else {
             throw NSError(
-                domain: "GravityDive.ScreenCapture",
+                domain: "linengdive.ScreenCapture",
                 code: 403,
                 userInfo: [NSLocalizedDescriptionKey: "Screen Recording permission not granted"]
             )
@@ -49,7 +49,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first else {
             throw NSError(
-                domain: "GravityDive.ScreenCapture",
+                domain: "linengdive.ScreenCapture",
                 code: 404,
                 userInfo: [NSLocalizedDescriptionKey: "No active display found"]
             )
@@ -111,7 +111,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
             nil
         ) else {
             throw NSError(
-                domain: "GravityDive.ScreenCapture",
+                domain: "linengdive.ScreenCapture",
                 code: 500,
                 userInfo: [NSLocalizedDescriptionKey: "Failed to create JPEG encoder"]
             )
@@ -120,7 +120,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
         CGImageDestinationAddImage(dest, cgImage, props)
         guard CGImageDestinationFinalize(dest) else {
             throw NSError(
-                domain: "GravityDive.ScreenCapture",
+                domain: "linengdive.ScreenCapture",
                 code: 500,
                 userInfo: [NSLocalizedDescriptionKey: "Failed to finalize JPEG frame"]
             )

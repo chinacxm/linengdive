@@ -2,17 +2,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readApiKeyFromKeychain, writeApiKeyToKeychain } from './keychain.ts';
-import type { GravityDiveConfig } from './types.ts';
+import type { LinengDiveConfig } from './types.ts';
 
-export const DEFAULT_CONFIG: GravityDiveConfig = {
-  socketPath: process.env.GRAVITY_DIVE_SOCKET || '/tmp/gravity-dive.sock',
-  dataDir: process.env.GRAVITY_DIVE_DATA_DIR || path.join(os.homedir(), '.gravity-dive'),
-  adminPort: Number(process.env.GRAVITY_DIVE_ADMIN_PORT || 38420),
+export const DEFAULT_CONFIG: LinengDiveConfig = {
+  socketPath: process.env.LINENGDIVE_SOCKET || '/tmp/linengdive.sock',
+  dataDir: process.env.LINENGDIVE_DATA_DIR || path.join(os.homedir(), '.linengdive'),
+  adminPort: Number(process.env.LINENGDIVE_ADMIN_PORT || 38420),
   language: (process.env.LINENGDIVE_LANG === 'en' ? 'en' : 'zh'),
   provider:
-    (process.env.GRAVITY_DIVE_PROVIDER as GravityDiveConfig['provider']) ||
+    (process.env.LINENGDIVE_PROVIDER as LinengDiveConfig['provider']) ||
     (process.env.GEMINI_API_KEY ? 'gemini' : 'gemini_cli'),
-  apiBaseUrl: process.env.GRAVITY_DIVE_API_BASE_URL || '',
+  apiBaseUrl: process.env.LINENGDIVE_API_BASE_URL || '',
   geminiApiKey: process.env.GEMINI_API_KEY,
   l1Model: 'gemini-3.5-flash-lite',
   l2Model: 'gemini-3.6-flash',
@@ -35,9 +35,9 @@ export const DEFAULT_CONFIG: GravityDiveConfig = {
   ],
 };
 
-export function loadConfig(overrides: Partial<GravityDiveConfig> = {}): GravityDiveConfig {
+export function loadConfig(overrides: Partial<LinengDiveConfig> = {}): LinengDiveConfig {
   const configPath = path.join(DEFAULT_CONFIG.dataDir, 'config.json');
-  let fileConfig: Partial<GravityDiveConfig> = {};
+  let fileConfig: Partial<LinengDiveConfig> = {};
   try {
     if (fs.existsSync(configPath)) {
       fileConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -57,7 +57,7 @@ export function loadConfig(overrides: Partial<GravityDiveConfig> = {}): GravityD
   };
 }
 
-export function saveConfig(config: GravityDiveConfig): void {
+export function saveConfig(config: LinengDiveConfig): void {
   fs.mkdirSync(config.dataDir, { recursive: true });
   const persisted = { ...config };
   // Store API key in macOS Keychain instead of plaintext config.json whenever possible

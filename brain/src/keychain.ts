@@ -5,7 +5,7 @@ const ACCOUNT_NAME = 'default';
 
 /**
  * macOS login Keychain helper using /usr/bin/security (no shell interpolation).
- * Keeps API keys out of plaintext ~/.gravity-dive/config.json.
+ * Keeps API keys out of plaintext ~/.linengdive/config.json.
  */
 export function isKeychainSupported(): boolean {
   return process.platform === 'darwin';

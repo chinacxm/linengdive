@@ -2,18 +2,18 @@
 import PackageDescription
 
 let package = Package(
-    name: "GravityDiveNative",
+    name: "LinengDiveNative",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .library(name: "GravityDiveCore", targets: ["GravityDiveCore"]),
-        .executable(name: "GravityDiveApp", targets: ["GravityDiveApp"]),
-        .executable(name: "GravityDivePoC", targets: ["GravityDivePoC"])
+        .library(name: "LinengDiveCore", targets: ["LinengDiveCore"]),
+        .executable(name: "LinengDiveApp", targets: ["LinengDiveApp"]),
+        .executable(name: "LinengDiveBench", targets: ["LinengDiveBench"])
     ],
     targets: [
         .target(
-            name: "GravityDiveCore",
+            name: "LinengDiveCore",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),
@@ -25,16 +25,16 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "GravityDiveApp",
-            dependencies: ["GravityDiveCore"]
+            name: "LinengDiveApp",
+            dependencies: ["LinengDiveCore"]
         ),
         .executableTarget(
-            name: "GravityDivePoC",
-            dependencies: ["GravityDiveCore"]
+            name: "LinengDiveBench",
+            dependencies: ["LinengDiveCore"]
         ),
         .testTarget(
-            name: "GravityDiveCoreTests",
-            dependencies: ["GravityDiveCore"]
+            name: "LinengDiveCoreTests",
+            dependencies: ["LinengDiveCore"]
         )
     ]
 )

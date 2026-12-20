@@ -47,7 +47,7 @@ public final class AudioPipeline: @unchecked Sendable {
             interleaved: true
         ), let converter = AVAudioConverter(from: hwFormat, to: targetFormat) else {
             throw NSError(
-                domain: "GravityDive.Audio",
+                domain: "linengdive.Audio",
                 code: 500,
                 userInfo: [NSLocalizedDescriptionKey: "Unable to create 16kHz PCM audio converter"]
             )

@@ -163,7 +163,7 @@ export interface PermissionStatus {
 
 export type AppLanguage = 'zh' | 'en';
 
-export interface GravityDiveConfig {
+export interface LinengDiveConfig {
   socketPath: string;
   dataDir: string;
   adminPort: number;

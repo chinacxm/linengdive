@@ -15,12 +15,16 @@ public final class AXTreeExtractor: @unchecked Sendable {
     }
 
     public func extractFrontmostContext() -> DesktopContextDTO {
-        let start = CFAbsoluteTimeGetCurrent()
         let frontApp = NSWorkspace.shared.frontmostApplication
-        let appName = frontApp?.localizedName ?? "Unknown"
-        let bundleId = frontApp?.bundleIdentifier ?? ""
-        let pid = frontApp?.processIdentifier ?? 0
+        return extractAppContext(
+            pid: frontApp?.processIdentifier ?? 0,
+            appName: frontApp?.localizedName ?? "Unknown",
+            bundleId: frontApp?.bundleIdentifier ?? ""
+        )
+    }
 
+    public func extractAppContext(pid: Int32, appName: String, bundleId: String) -> DesktopContextDTO {
+        let start = CFAbsoluteTimeGetCurrent()
         let mainDisplayBounds = CGDisplayBounds(CGMainDisplayID())
         var windowTitle = ""
         var windowFrame: RectDTO? = nil
@@ -29,14 +33,22 @@ public final class AXTreeExtractor: @unchecked Sendable {
 
         if pid > 0 && AXIsProcessTrusted() {
             let appElement = AXUIElementCreateApplication(pid)
+            var targetWindow: AXUIElement? = nil
+
             var focusedWindowRef: CFTypeRef?
-            let err = AXUIElementCopyAttributeValue(
-                appElement,
-                kAXFocusedWindowAttribute as CFString,
-                &focusedWindowRef
-            )
-            if err == .success, let windowObj = focusedWindowRef {
-                let windowElement = windowObj as! AXUIElement
+            if AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &focusedWindowRef) == .success,
+               let winObj = focusedWindowRef {
+                targetWindow = (winObj as! AXUIElement)
+            } else {
+                var windowsRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef) == .success,
+                   let windows = windowsRef as? [AXUIElement],
+                   let first = windows.first {
+                    targetWindow = first
+                }
+            }
+
+            if let windowElement = targetWindow {
                 windowTitle = copyStringAttribute(windowElement, kAXTitleAttribute as CFString) ?? ""
                 if let frame = copyRectAttribute(windowElement) {
                     windowFrame = RectDTO(frame)

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { GravityDiveConfig } from './types.ts';
+import type { LinengDiveConfig } from './types.ts';
 import { FrameDiffDetector } from './frame-diff.ts';
 import { GeminiClient } from './gemini-client.ts';
 
@@ -35,7 +35,7 @@ const LIVE_WS_BASE =
  * - Asynchronous function calling (desktop_execute_goal / annotate / escalate)
  */
 export class GeminiLiveSession extends EventEmitter {
-  private readonly config: GravityDiveConfig;
+  private readonly config: LinengDiveConfig;
   private readonly gemini: GeminiClient;
   private readonly handlers: LiveSessionHandlers;
   private readonly frameDiff = new FrameDiffDetector();
@@ -48,7 +48,7 @@ export class GeminiLiveSession extends EventEmitter {
   private reconnectAttempts = 0;
 
   constructor(
-    config: GravityDiveConfig,
+    config: LinengDiveConfig,
     handlers: LiveSessionHandlers,
     opts: { createSocket?: (url: string) => WebSocketLike } = {},
   ) {
@@ -79,7 +79,7 @@ export class GeminiLiveSession extends EventEmitter {
     ws.addEventListener('open', () => {
       this.reconnectAttempts = 0;
       const setup = this.gemini.buildLiveSetupPayload(
-        'You are GravityDive, a concise real-time desktop assistant. Speak briefly, call desktop_execute_goal for actions, desktop_annotate_guide for highlights, and escalate_to_antigravity for coding/terminal work.',
+        'You are linengdive, a concise real-time desktop assistant. Speak briefly, call desktop_execute_goal for actions, desktop_annotate_guide for highlights, and escalate_to_antigravity for coding/terminal work.',
         this.resumptionHandle,
       );
       ws.send(JSON.stringify(setup));

@@ -1,4 +1,4 @@
-# GravityDive Desktop Routing Rules
+# linengdive Desktop Routing Rules
 
 - **Prefer native tools first (L0)**: For file edits, shell commands, git, tests, and code search, always use Antigravity's built-in tools instead of clicking desktop UI.
 - **Keep main context lean**: Delegate high-frequency desktop click loops to `desktop_execute_goal`. Never poll raw screenshots into the main conversation repeatedly.

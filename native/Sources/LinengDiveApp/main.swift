@@ -1,9 +1,9 @@
 import Foundation
 import AppKit
-import GravityDiveCore
+import LinengDiveCore
 
 @MainActor
-final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
+final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
     private let axExtractor = AXTreeExtractor()
     private let screenCapture = ScreenCaptureService()
     private let inputController = InputController()
@@ -12,12 +12,12 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
     private let hud = FloatingHUDController()
     private let onboarding = OnboardingWindowController()
     private let ipc = IPCServer(
-        socketPath: ProcessInfo.processInfo.environment["GRAVITY_DIVE_SOCKET"] ?? "/tmp/gravity-dive.sock"
+        socketPath: ProcessInfo.processInfo.environment["LINENGDIVE_SOCKET"] ?? "/tmp/linengdive.sock"
     )
     private var statusItem: NSStatusItem?
     private var hotKeyManager: GlobalHotKeyManager?
     private var brainProcess: Process?
-    private let adminPort = ProcessInfo.processInfo.environment["GRAVITY_DIVE_ADMIN_PORT"] ?? "38420"
+    private let adminPort = ProcessInfo.processInfo.environment["LINENGDIVE_ADMIN_PORT"] ?? "38420"
     private var adminUrl: URL { URL(string: "http://127.0.0.1:\(adminPort)")! }
     private var helpUrl: URL { URL(string: "http://127.0.0.1:\(adminPort)/help")! }
 
@@ -214,7 +214,7 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
         env["PATH"] = "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
         proc.environment = env
 
-        let logPath = "/tmp/gravity-dive-daemon.log"
+        let logPath = "/tmp/linengdive-daemon.log"
         fm.createFile(atPath: logPath, contents: nil)
         if let fh = FileHandle(forWritingAtPath: logPath) {
             fh.seekToEndOfFile()
@@ -298,7 +298,7 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
 
             case "input.reset_abort":
                 inputController.resetAbort()
-                await MainActor.run { hud.updateStatus(state: .idle, text: "GravityDive 就绪") }
+                await MainActor.run { hud.updateStatus(state: .idle, text: "linengdive 就绪") }
                 return RPCResponse(id: req.id, result: .object(["ok": .bool(true)]))
 
             case "input.click":
@@ -373,6 +373,6 @@ final class GravityDiveDelegate: NSObject, NSApplicationDelegate {
 }
 
 let app = NSApplication.shared
-let delegate = GravityDiveDelegate()
+let delegate = LinengDiveDelegate()
 app.delegate = delegate
 app.run()

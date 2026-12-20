@@ -1,4 +1,4 @@
-import type { AXNode, CaptureFrame, DesktopAction, GravityDiveConfig } from './types.ts';
+import type { AXNode, CaptureFrame, DesktopAction, LinengDiveConfig } from './types.ts';
 import { flattenAXNodes } from './router.ts';
 
 export interface ModelPlanResult {
@@ -15,9 +15,9 @@ export interface ModelPlanResult {
  *         and Session Resumption to bypass the default 2-minute A/V session cap.
  */
 export class GeminiClient {
-  private readonly config: GravityDiveConfig;
+  private readonly config: LinengDiveConfig;
 
-  constructor(config: GravityDiveConfig) {
+  constructor(config: LinengDiveConfig) {
     this.config = config;
   }
 
@@ -40,7 +40,7 @@ export class GeminiClient {
     }));
 
     const prompt = [
-      `You are GravityDive's fast desktop grounding agent.`,
+      `You are linengdive's fast desktop grounding agent.`,
       `Active app: ${appName}.`,
       `User goal: ${goal}`,
       `Pick the single next UI action from these accessibility nodes (JSON only, no markdown):`,
@@ -57,7 +57,7 @@ export class GeminiClient {
     }
 
     const prompt = [
-      `You are GravityDive's visual computer-use fallback agent.`,
+      `You are linengdive's visual computer-use fallback agent.`,
       `Active app: ${appName}. Screen dimensions: ${frame.width}x${frame.height}.`,
       `User goal: ${goal}`,
       `Return ONLY valid JSON for the single next action:`,
@@ -94,7 +94,7 @@ export class GeminiClient {
           functionDeclarations: [
             {
               name: 'desktop_execute_goal',
-              description: 'Execute a desktop UI goal locally via GravityDive hybrid grounding.',
+              description: 'Execute a desktop UI goal locally via linengdive hybrid grounding.',
               parameters: {
                 type: 'OBJECT',
                 properties: {

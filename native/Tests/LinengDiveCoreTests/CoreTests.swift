@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GravityDiveCore
+@testable import LinengDiveCore
 
 @Test func hudStateCodableParity() throws {
     let states: [HUDState] = [.idle, .listening, .thinking, .acting, .guiding, .confirming, .completed, .error, .stopped]

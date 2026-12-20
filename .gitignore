@@ -6,6 +6,6 @@ node_modules/
 native/.build/
 native/.swiftpm/
 linengdive.app/
-GravityDive.app/
+linengdive.app/
 dist/
 *.log

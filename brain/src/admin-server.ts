@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { saveConfig } from './config.ts';
-import type { GravityDiveEngine } from './engine.ts';
+import type { LinengDiveEngine } from './engine.ts';
 import { isKeychainSupported } from './keychain.ts';
 import { detectInstalledCLIs } from './provider.ts';
 import type { ModelProviderKind } from './types.ts';
@@ -69,7 +69,7 @@ function sendJson(res: http.ServerResponse, status: number, payload: unknown): v
  * API keys, privacy rules, Per-App Notes, Dry-Run testing, and audit history.
  */
 export async function startAdminServer(
-  engine: GravityDiveEngine,
+  engine: LinengDiveEngine,
   port = engine.config.adminPort || 38420,
   opts: { sessionToken?: string; onToggleVoice?: (enabled: boolean) => Promise<{ ok: boolean; voiceActive: boolean; detail: string }> } = {},
 ): Promise<AdminServerHandle> {

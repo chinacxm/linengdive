@@ -7,8 +7,8 @@
         "${PLUGIN_ROOT}/mcp-server/src/server.ts"
       ],
       "env": {
-        "GRAVITY_DIVE_DATA_DIR": "${PLUGIN_DATA}",
-        "GRAVITY_DIVE_SOCKET": "/tmp/gravity-dive.sock"
+        "LINENGDIVE_DATA_DIR": "${PLUGIN_DATA}",
+        "LINENGDIVE_SOCKET": "/tmp/linengdive.sock"
       }
     }
   }

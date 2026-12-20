@@ -7,7 +7,7 @@ const MAX_APPS = 10;
 const MAX_NOTES_PER_APP = 5;
 
 /**
- * Freefall-inspired Per-App Notes store (~/.gravity-dive/app-notes.json).
+ * Freefall-inspired Per-App Notes store (~/.linengdive/app-notes.json).
  * Notes are only injected when the matching app is frontmost and never disable safety confirmations.
  */
 export class AppNotesStore {

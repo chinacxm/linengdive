@@ -3,10 +3,10 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { startAdminServer, type AdminServerHandle } from './admin-server.ts';
 import { loadConfig, saveConfig } from './config.ts';
-import { GravityDiveEngine } from './engine.ts';
+import { LinengDiveEngine } from './engine.ts';
 import { UnixIPCClient } from './ipc-client.ts';
 import { GeminiLiveSession } from './live-session.ts';
-import type { GravityDiveConfig } from './types.ts';
+import type { LinengDiveConfig } from './types.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -27,7 +27,7 @@ export interface DaemonController {
  * Bridges the native Swift Floating HUD events <-> Fast Brain engine <-> Antigravity agentapi.
  */
 export function createDaemonController(
-  engine: GravityDiveEngine,
+  engine: LinengDiveEngine,
   ipc: UnixIPCClient,
   opts: {
     onAgentHandoff?: (prompt: string) => Promise<{ ok: boolean; detail: string }>;
@@ -133,7 +133,7 @@ export function createDaemonController(
     liveSession?.sendInterrupt();
     void ipc.interruptAudio?.().catch(() => {});
     runningGoal = false;
-    console.log(`[gravity-dive-daemon] emergency_stop: ${reason}`);
+    console.log(`[linengdive-daemon] emergency_stop: ${reason}`);
   }
 
   async function handleGoalSubmitted(event: HUDGoalEvent): Promise<void> {
@@ -193,7 +193,7 @@ export function createDaemonController(
     if (!active) return;
     const ok = await ipc.ping();
     if (ok) {
-      console.log(`[gravity-dive-daemon] connected to native daemon at ${engine.config.socketPath}`);
+      console.log(`[linengdive-daemon] connected to native daemon at ${engine.config.socketPath}`);
       await ipc.setBlacklist(engine.config.appBlacklist).catch(() => {});
       await ipc.updateHUD('idle', 'linengdive 快脑已连接 (Ctrl+Space)').catch(() => {});
       return;
@@ -246,9 +246,9 @@ export function createDaemonController(
 
 // Run standalone when executed directly (handles spaces in paths via pathToFileURL)
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const config: GravityDiveConfig = loadConfig();
+  const config: LinengDiveConfig = loadConfig();
   const ipc = new UnixIPCClient(config.socketPath);
-  const engine = new GravityDiveEngine(config, ipc);
+  const engine = new LinengDiveEngine(config, ipc);
   const controller = createDaemonController(engine, ipc);
   let adminHandle: AdminServerHandle | null = null;
 
@@ -260,16 +260,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 
-  console.log(`[gravity-dive-daemon] starting (socket=${config.socketPath})`);
+  console.log(`[linengdive-daemon] starting (socket=${config.socketPath})`);
   void startAdminServer(engine, config.adminPort, {
     onToggleVoice: (enabled) => controller.toggleLiveVoice(enabled),
   })
     .then((handle) => {
       adminHandle = handle;
-      console.log(`[gravity-dive-admin] console ready at ${handle.url}`);
+      console.log(`[linengdive-admin] console ready at ${handle.url}`);
     })
     .catch((err) => {
-      console.error(`[gravity-dive-admin] failed to start:`, err instanceof Error ? err.message : err);
+      console.error(`[linengdive-admin] failed to start:`, err instanceof Error ? err.message : err);
     });
   void controller.start();
 }

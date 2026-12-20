@@ -12,7 +12,7 @@ public final class IPCServer: @unchecked Sendable {
 
     public var requestHandler: (@Sendable (RPCRequest) async -> RPCResponse)?
 
-    public init(socketPath: String = "/tmp/gravity-dive.sock") {
+    public init(socketPath: String = "/tmp/linengdive.sock") {
         self.socketPath = socketPath
     }
 
@@ -21,7 +21,7 @@ public final class IPCServer: @unchecked Sendable {
 
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else {
-            throw NSError(domain: "GravityDive.IPC", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "socket() failed"])
+            throw NSError(domain: "linengdive.IPC", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "socket() failed"])
         }
 
         var addr = sockaddr_un()
@@ -29,7 +29,7 @@ public final class IPCServer: @unchecked Sendable {
         let pathBytes = socketPath.utf8CString
         guard pathBytes.count <= MemoryLayout.size(ofValue: addr.sun_path) else {
             close(fd)
-            throw NSError(domain: "GravityDive.IPC", code: -1, userInfo: [NSLocalizedDescriptionKey: "Socket path too long"])
+            throw NSError(domain: "linengdive.IPC", code: -1, userInfo: [NSLocalizedDescriptionKey: "Socket path too long"])
         }
         withUnsafeMutablePointer(to: &addr.sun_path) { ptr in
             ptr.withMemoryRebound(to: CChar.self, capacity: pathBytes.count) { dest in
@@ -44,12 +44,12 @@ public final class IPCServer: @unchecked Sendable {
         }
         guard bindRes == 0 else {
             close(fd)
-            throw NSError(domain: "GravityDive.IPC", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "bind() failed"])
+            throw NSError(domain: "linengdive.IPC", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "bind() failed"])
         }
 
         guard listen(fd, 8) == 0 else {
             close(fd)
-            throw NSError(domain: "GravityDive.IPC", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "listen() failed"])
+            throw NSError(domain: "linengdive.IPC", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "listen() failed"])
         }
 
         serverFD = fd

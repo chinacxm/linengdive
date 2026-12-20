@@ -1,9 +1,9 @@
 ---
 name: desktop-control
-description: Control desktop apps, draw transparent screen coaching highlights, inspect macOS Accessibility trees, and replay recorded Skills via GravityDive.
+description: Control desktop apps, draw transparent screen coaching highlights, inspect macOS Accessibility trees, and replay recorded Skills via linengdive.
 ---
 
-# GravityDive Desktop Control Skill
+# linengdive Desktop Control Skill
 
 Use this skill when the user wants to interact with a native desktop application, highlight an interface element visually, or replay a recorded desktop workflow.
 
@@ -14,7 +14,7 @@ Use this skill when the user wants to interact with a native desktop application
 - `desktop_annotate_guide`: Draw a click-through highlight box and step badge on the user's screen without clicking.
 - `desktop_list_skills`: List compiled Record-to-Skill desktop workflows.
 - `desktop_replay_skill`: Replay a saved desktop workflow deterministically.
-- `desktop_get_dashboard`: Open the interactive **GravityDive Dashboard** MCP App (audit timeline, Skills, privacy blacklist, cost meter).
+- `desktop_get_dashboard`: Open the interactive **linengdive Dashboard** MCP App (audit timeline, Skills, privacy blacklist, cost meter).
 
 ## Safety Rules
 

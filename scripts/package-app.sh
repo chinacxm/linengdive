@@ -3,17 +3,17 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_BUNDLE="${REPO_ROOT}/linengdive.app"
-OLD_BUNDLE="${REPO_ROOT}/GravityDive.app"
+OLD_BUNDLE="${REPO_ROOT}/linengdive.app"
 
-BIN_SRC="${REPO_ROOT}/native/.build/release/GravityDiveApp"
+BIN_SRC="${REPO_ROOT}/native/.build/release/LinengDiveApp"
 if [ ! -x "$BIN_SRC" ]; then
-  BIN_SRC="${REPO_ROOT}/native/.build/debug/GravityDiveApp"
+  BIN_SRC="${REPO_ROOT}/native/.build/debug/LinengDiveApp"
 fi
 
 if [ ! -x "$BIN_SRC" ]; then
   echo "[linengdive] Building native app first..."
   swift build --package-path "${REPO_ROOT}/native"
-  BIN_SRC="${REPO_ROOT}/native/.build/debug/GravityDiveApp"
+  BIN_SRC="${REPO_ROOT}/native/.build/debug/LinengDiveApp"
 fi
 
 rm -rf "$APP_BUNDLE" "$OLD_BUNDLE"
@@ -50,9 +50,9 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.2.1</string>
+  <string>0.3.0</string>
   <key>CFBundleVersion</key>
-  <string>3</string>
+  <string>4</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>

@@ -1,6 +1,6 @@
 {
   "name": "linengdive",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Dual-brain real-time desktop control, screen guidance, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
   "type": "module",
@@ -10,7 +10,8 @@
     "package:app": "bash scripts/package-app.sh",
     "package:dmg": "bash scripts/package-dmg.sh",
     "test:native": "swift test --package-path native",
-    "poc": "swift run --package-path native GravityDivePoC",
+    "poc": "swift run --package-path native LinengDiveBench",
+    "bench": "node --experimental-strip-types scripts/benchmark.mjs",
     "daemon": "node --experimental-strip-types brain/src/daemon.ts",
     "test:brain": "node --experimental-strip-types --test brain/test/*.test.ts",
     "test:hook": "node --test plugin/scripts/pre-tool-safety.test.mjs",
