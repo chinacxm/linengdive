@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "desktop": {
+      "command": "node",
+      "args": [
+        "--experimental-strip-types",
+        "${PLUGIN_ROOT}/mcp-server/src/server.ts"
+      ],
+      "env": {
+        "GRAVITY_DIVE_DATA_DIR": "${PLUGIN_DATA}",
+        "GRAVITY_DIVE_SOCKET": "/tmp/gravity-dive.sock"
+      }
+    }
+  }
+}

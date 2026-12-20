@@ -1,0 +1,223 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { saveConfig } from './config.ts';
+import type { GravityDiveEngine } from './engine.ts';
+import { detectInstalledCLIs } from './provider.ts';
+import type { ModelProviderKind } from './types.ts';
+
+const VALID_PROVIDERS: Set<ModelProviderKind> = new Set([
+  'codex_cli',
+  'gemini_cli',
+  'agy_cli',
+  'claude_cli',
+  'gemini',
+  'openai_compat',
+  'demo',
+]);
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ADMIN_HTML_PATH = path.resolve(__dirname, './admin-ui.html');
+const HELP_HTML_PATH = path.resolve(__dirname, './help-ui.html');
+
+export interface AdminServerHandle {
+  port: number;
+  url: string;
+  close(): Promise<void>;
+}
+
+async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
+function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+/**
+ * Localhost-only Web Admin Console (127.0.0.1:38420) for configuring models,
+ * API keys, privacy rules, Per-App Notes, Dry-Run testing, and audit history.
+ */
+export async function startAdminServer(
+  engine: GravityDiveEngine,
+  port = engine.config.adminPort || 38420,
+): Promise<AdminServerHandle> {
+  async function buildState() {
+    const daemonOnline = await engine.adapter.ping().catch(() => false);
+    const permissions =
+      daemonOnline && engine.adapter.getPermissions
+        ? await engine.adapter.getPermissions().catch(() => ({
+            accessibility: false,
+            screenRecording: false,
+            microphone: false,
+          }))
+        : { accessibility: false, screenRecording: false, microphone: false };
+
+    return {
+      daemonOnline,
+      permissions,
+      cliAccounts: detectInstalledCLIs(),
+      config: {
+        language: engine.config.language ?? 'zh',
+        provider: engine.config.provider,
+        apiBaseUrl: engine.config.apiBaseUrl ?? '',
+        hasApiKey: Boolean(engine.config.geminiApiKey?.trim()),
+        l1Model: engine.config.l1Model,
+        l2Model: engine.config.l2Model,
+        liveModel: engine.config.liveModel,
+        dailyBudgetUsd: engine.config.dailyBudgetUsd,
+        privacyMode: engine.config.privacyMode,
+        highRiskConfirm: engine.config.highRiskConfirm,
+        appNotesEnabled: engine.config.appNotesEnabled,
+        appBlacklist: engine.config.appBlacklist,
+      },
+      appNotes: engine.appNotes.listAll(),
+      cost: engine.costTracker.getSummary(),
+      traces: engine.traces.list(30),
+      skills: engine.recorder.listSkills(),
+    };
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const method = req.method || 'GET';
+    const url = req.url || '/';
+
+    try {
+      if (method === 'GET' && (url === '/' || url === '/index.html')) {
+        const html = fs.readFileSync(ADMIN_HTML_PATH, 'utf8');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(html);
+        return;
+      }
+
+      if (method === 'GET' && (url === '/help' || url === '/help.html')) {
+        const html = fs.readFileSync(HELP_HTML_PATH, 'utf8');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(html);
+        return;
+      }
+
+      if (method === 'GET' && url === '/api/state') {
+        sendJson(res, 200, await buildState());
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/config') {
+        const body = await readJsonBody(req);
+        if (body.language === 'zh' || body.language === 'en') {
+          engine.config.language = body.language;
+          await engine.adapter.setLanguage?.(body.language).catch(() => {});
+        }
+        if (typeof body.provider === 'string' && VALID_PROVIDERS.has(body.provider as ModelProviderKind)) {
+          engine.config.provider = body.provider as ModelProviderKind;
+        }
+        if (typeof body.apiBaseUrl === 'string') engine.config.apiBaseUrl = body.apiBaseUrl;
+        if (typeof body.geminiApiKey === 'string' && body.geminiApiKey.trim()) {
+          engine.config.geminiApiKey = body.geminiApiKey.trim();
+        }
+        if (typeof body.l1Model === 'string' && body.l1Model.trim()) engine.config.l1Model = body.l1Model.trim();
+        if (typeof body.l2Model === 'string' && body.l2Model.trim()) engine.config.l2Model = body.l2Model.trim();
+        if (typeof body.dailyBudgetUsd === 'number' && body.dailyBudgetUsd > 0) {
+          engine.config.dailyBudgetUsd = body.dailyBudgetUsd;
+        }
+        if (body.privacyMode === 'hybrid' || body.privacyMode === 'ax_only') {
+          engine.config.privacyMode = body.privacyMode;
+        }
+        if (typeof body.highRiskConfirm === 'boolean') engine.config.highRiskConfirm = body.highRiskConfirm;
+        if (typeof body.appNotesEnabled === 'boolean') engine.config.appNotesEnabled = body.appNotesEnabled;
+        if (typeof body.addBundleId === 'string' && body.addBundleId.trim()) {
+          const bid = body.addBundleId.trim();
+          if (!engine.config.appBlacklist.includes(bid)) engine.config.appBlacklist.push(bid);
+        }
+        if (typeof body.removeBundleId === 'string' && body.removeBundleId.trim()) {
+          engine.config.appBlacklist = engine.config.appBlacklist.filter((id) => id !== body.removeBundleId);
+        }
+        saveConfig(engine.config);
+        await engine.adapter.setBlacklist(engine.config.appBlacklist).catch(() => {});
+        sendJson(res, 200, await buildState());
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/test-provider') {
+        const result = await engine.provider.testConnection();
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/notes') {
+        const body = await readJsonBody(req);
+        engine.appNotes.addNote(String(body.appKey ?? ''), String(body.note ?? ''));
+        sendJson(res, 200, { appNotes: engine.appNotes.listAll() });
+        return;
+      }
+
+      if (method === 'DELETE' && url === '/api/notes') {
+        const body = await readJsonBody(req);
+        engine.appNotes.removeApp(String(body.appKey ?? ''));
+        sendJson(res, 200, { appNotes: engine.appNotes.listAll() });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/run') {
+        const body = await readJsonBody(req);
+        const goal = String(body.goal ?? '').trim();
+        const mode = body.mode === 'act' || body.mode === 'guide' ? body.mode : 'dry-run';
+        const result = await engine.executeGoalLoop(goal, { mode });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/traces/clear') {
+        engine.traces.clear();
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/skills/replay') {
+        const body = await readJsonBody(req);
+        const skill = engine.recorder.getSkill(String(body.idOrName ?? ''));
+        if (!skill) {
+          sendJson(res, 404, { error: 'Skill not found' });
+          return;
+        }
+        const steps = [];
+        for (const step of skill.steps) {
+          const r = await engine.executeGoal(step.titleTemplate, { mode: 'act' });
+          steps.push(r);
+          if (r.status !== 'completed') break;
+        }
+        sendJson(res, 200, { summary: `Replayed ${skill.name} (${steps.length}/${skill.steps.length})`, steps });
+        return;
+      }
+
+      sendJson(res, 404, { error: 'Not found' });
+    } catch (err) {
+      sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => resolve());
+  });
+
+  const addr = server.address();
+  const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+  return {
+    port: actualPort,
+    url: `http://127.0.0.1:${actualPort}`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}

@@ -1,0 +1,17 @@
+{
+  "gravity-dive-safety-gate": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": ".*desktop_execute_goal|.*desktop_replay_skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/pre-tool-safety.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+.DS_Store
+.impeccable/
+node_modules/
+.env
+.env.*
+native/.build/
+native/.swiftpm/
+linengdive.app/
+GravityDive.app/
+dist/
+*.log

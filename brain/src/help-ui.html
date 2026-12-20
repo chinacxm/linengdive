@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>linengdive 使用帮助手册 / Help Manual</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --fg: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --accent: #1d4ed8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --fg: #f8fafc;
+        --muted: #cbd5e1;
+        --border: #334155;
+        --accent: #60a5fa;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 14px;
+      line-height: 1.65;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    h1 { margin: 0; font-size: 22px; }
+    .actions { display: flex; gap: 8px; }
+    a.btn, button.btn {
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    h2 { margin: 0 0 10px; font-size: 16px; }
+    ul, ol { margin: 0; padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1 id="page-title">linengdive 使用帮助手册</h1>
+      <div class="actions">
+        <button id="lang-btn" class="btn">English</button>
+        <a id="back-link" class="btn" href="/">← 返回后台配置中心</a>
+      </div>
+    </header>
+
+    <div id="content-zh">
+      <div class="card">
+        <h2>1. 三步快速上手</h2>
+        <ol>
+          <li><strong>双击启动</strong>项目根目录的 <code>linengdive.app</code>，首次启动会自动打开 4 步引导向导并在后台拉起本地配置服务。</li>
+          <li><strong>授予系统权限</strong>：在「系统设置 → 隐私与安全性」的「辅助功能」与「屏幕录制」中勾选 <code>linengdive.app</code>，勾选后重启一次生效。</li>
+          <li><strong>选择会员或模型</strong>：在<a href="/">后台配置中心</a>直接选用 <strong>ChatGPT/Codex 会员</strong>、<strong>Gemini 会员</strong>、<strong>Antigravity 会员</strong>或 <strong>Claude 会员</strong>（免填 API Key），点「测试连通性」即可开用。</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h2>2. 四种核心模式</h2>
+        <table>
+          <thead><tr><th>模式</th><th>用途说明</th><th>真实点击</th></tr></thead>
+          <tbody>
+            <tr><td><code>演练 (dry-run)</code></td><td>默认模式。完整规划并在屏幕上高亮预演拟点击位置，零风险熟悉流程。</td><td>否</td></tr>
+            <tr><td><code>指导 (guide)</code></td><td>透明点击穿透画布画框与编号气泡，实时教你点哪里。</td><td>否</td></tr>
+            <tr><td><code>执行 (act)</code></td><td>AX 语义树优先 + L2 视觉自愈；删除/发送/支付/密码自动拦截确认。</td><td>是</td></tr>
+            <tr><td><code>AGY (antigravity)</code></td><td>代码、终端、多文件任务直接转交 Antigravity 原生智能体执行。</td><td>转交主脑</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>3. 快捷键、急停与隐私保护</h2>
+        <ul>
+          <li><strong>全局唤起 / 隐藏悬浮胶囊</strong>：任意应用按 <code>Control + Space</code>。</li>
+          <li><strong>瞬间急停（10ms 熔断）</strong>：物理晃动鼠标（&gt;15px）、连按两次 <code>Esc</code>，或点击悬浮窗红色 <strong>Stop</strong>。</li>
+          <li><strong>隐私防线</strong>：1Password、钥匙串、Bitwarden 默认在 <code>ScreenCaptureKit</code> 层物理剔除；密码框（<code>AXSecureTextField</code>）禁读；支持 <code>ax_only</code> 零像素出网模式。</li>
+          <li><strong>中英文切换</strong>：点击右上角按钮、后台页面按钮或菜单栏 <code>LD → 语言 / Language</code> 实时同步所有界面。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="content-en" style="display:none;">
+      <div class="card">
+        <h2>1. Quick Start (3 Steps)</h2>
+        <ol>
+          <li><strong>Launch</strong> <code>linengdive.app</code> from the repository root. First launch opens the 4-step Welcome Guide and auto-starts the local Admin Console.</li>
+          <li><strong>Grant macOS Permissions</strong>: In System Settings → Privacy &amp; Security, enable <code>linengdive.app</code> under <strong>Accessibility</strong> and <strong>Screen Recording</strong>, then relaunch once.</li>
+          <li><strong>Pick Subscription CLI or API Key</strong>: In the <a href="/">Admin Console</a>, pick your logged-in <strong>Codex (ChatGPT)</strong>, <strong>Gemini</strong>, <strong>Antigravity</strong>, or <strong>Claude</strong> CLI (zero API key needed) and click <strong>Test Connection</strong>.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h2>2. Four Execution Modes</h2>
+        <table>
+          <thead><tr><th>Mode</th><th>Description</th><th>Real Clicks</th></tr></thead>
+          <tbody>
+            <tr><td><code>dry-run</code></td><td>Default. Plans and highlights targets on screen without clicking anything.</td><td>No</td></tr>
+            <tr><td><code>guide</code></td><td>Draws click-through highlights and numbered badges to coach you live.</td><td>No</td></tr>
+            <tr><td><code>act</code></td><td>AX semantic tree first + L2 visual self-healing; gates delete/send/pay/password actions.</td><td>Yes</td></tr>
+            <tr><td><code>antigravity</code></td><td>Hands off coding, shell, and multi-file engineering work straight to Antigravity.</td><td>Agent handoff</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>3. Shortcuts, Kill-Switch &amp; Privacy</h2>
+        <ul>
+          <li><strong>Toggle Floating HUD</strong>: Press <code>Control + Space</code> anywhere.</li>
+          <li><strong>Emergency Stop (~10ms)</strong>: Move physical mouse (&gt;15px), press <code>Esc</code> twice, or click <strong>Stop</strong>.</li>
+          <li><strong>OS-Level Privacy</strong>: 1Password, Keychain, and Bitwarden are excluded in <code>ScreenCaptureKit</code>; <code>AXSecureTextField</code> values are never read; switch to <code>ax_only</code> for zero pixel uploads.</li>
+          <li><strong>Bilingual Sync</strong>: Switch 中文 / English from this page, the Admin Console, or menu bar <code>LD</code> to sync all surfaces instantly.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let lang = 'zh';
+    function renderLang() {
+      const isZh = lang === 'zh';
+      document.documentElement.lang = isZh ? 'zh-CN' : 'en';
+      document.getElementById('page-title').textContent = isZh ? 'linengdive 使用帮助手册' : 'linengdive Help Manual';
+      document.getElementById('lang-btn').textContent = isZh ? 'English' : '中文';
+      document.getElementById('back-link').textContent = isZh ? '← 返回后台配置中心' : '← Back to Admin Console';
+      document.getElementById('content-zh').style.display = isZh ? 'block' : 'none';
+      document.getElementById('content-en').style.display = isZh ? 'none' : 'block';
+    }
+    document.getElementById('lang-btn').addEventListener('click', async () => {
+      lang = lang === 'zh' ? 'en' : 'zh';
+      renderLang();
+      await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ language: lang }),
+      }).catch(() => {});
+    });
+    fetch('/api/state').then(r => r.json()).then(s => {
+      if (s?.config?.language === 'en') lang = 'en';
+      renderLang();
+    }).catch(() => renderLang());
+  </script>
+</body>
+</html>

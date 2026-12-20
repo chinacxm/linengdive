@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>linengdive 本地后台配置中心</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --fg: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --accent: #1d4ed8;
+      --accent-fg: #ffffff;
+      --ok: #047857;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --err: #b91c1c;
+      --err-bg: rgba(239, 68, 68, 0.14);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --fg: #f8fafc;
+        --muted: #cbd5e1;
+        --border: #334155;
+        --accent: #3b82f6;
+        --ok: #6ee7b7;
+        --err: #fca5a5;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .pill.ok { color: var(--ok); background: var(--ok-bg); border-color: var(--ok); }
+    .pill.err { color: var(--err); background: var(--err-bg); border-color: var(--err); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+    input[type="text"], input[type="password"], input[type="number"], select {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 13px;
+    }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row-between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 6px;
+      background: var(--bg);
+    }
+    button {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+    .toast {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--ok);
+      min-height: 18px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1 data-i18n="title">linengdive 本地后台配置中心</h1>
+        <div class="sub">
+          <span data-i18n="subtitle">双脑混合桌面操控 · 对标 Skydive &amp; Freefall · </span>
+          <a href="/help" style="color:var(--accent);font-weight:600;text-decoration:none;" data-i18n="helpLink">查看使用帮助手册 →</a>
+        </div>
+      </div>
+      <div class="pills">
+        <button id="toggle-lang">EN / 中文</button>
+        <div class="pills" id="status-pills">
+          <span class="pill err">…</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2 data-i18n="sec1">1. 会员订阅 / 模型配置（支持 Codex、Gemini 等会员直连）</h2>
+        <div id="cli-badges" class="pills" style="margin-bottom:10px;"></div>
+
+        <label for="provider" data-i18n="lblProvider">模型提供方（优先推荐已登录会员模式，免 API Key）</label>
+        <select id="provider">
+          <optgroup label="会员订阅模式 / Subscription CLI">
+            <option value="codex_cli">ChatGPT / Codex (codex CLI)</option>
+            <option value="gemini_cli">Google Gemini (gemini CLI)</option>
+            <option value="agy_cli">Antigravity (agy CLI)</option>
+            <option value="claude_cli">Claude (claude CLI)</option>
+          </optgroup>
+          <optgroup label="API Key / Local">
+            <option value="gemini">Google Gemini API Key (AI Studio)</option>
+            <option value="openai_compat">OpenAI-Compatible (OpenAI / OpenRouter / DeepSeek / Ollama)</option>
+          </optgroup>
+          <optgroup label="Offline">
+            <option value="demo">Demo (Zero-Key Offline Dry-Run)</option>
+          </optgroup>
+        </select>
+
+        <div id="sub-hint" class="sub" style="margin-top:8px;color:var(--ok);display:none;" data-i18n="subHint">
+          当前为会员订阅模式：直接调用本机已登录的官方 CLI，无需填写 API Key。
+        </div>
+
+        <div id="apikey-fields">
+          <label for="apiKey" data-i18n="lblApiKey">API Key（本地保存，留空保持不变）</label>
+          <input id="apiKey" type="password" />
+
+          <label for="apiBaseUrl" data-i18n="lblBaseUrl">自定义 Base URL（OpenAI 兼容 / 本地 Ollama 时填写）</label>
+          <input id="apiBaseUrl" type="text" placeholder="http://127.0.0.1:11434/v1" />
+        </div>
+
+        <div class="row">
+          <div style="flex:1">
+            <label for="l1Model" data-i18n="lblL1">L1 语义模型</label>
+            <input id="l1Model" type="text" />
+          </div>
+          <div style="flex:1">
+            <label for="l2Model" data-i18n="lblL2">L2 视觉模型</label>
+            <input id="l2Model" type="text" />
+          </div>
+        </div>
+
+        <label for="dailyBudgetUsd" data-i18n="lblBudget">每日预算熔断上限 (USD，仅 API Key 模式计费)</label>
+        <input id="dailyBudgetUsd" type="number" step="0.1" min="0.1" />
+
+        <div class="row" style="margin-top:12px;">
+          <button id="save-model" class="primary" data-i18n="btnSave">保存配置</button>
+          <button id="test-provider" data-i18n="btnTest">测试连通性</button>
+          <button id="refresh-state" data-i18n="btnRefresh">刷新状态</button>
+        </div>
+        <div id="model-toast" class="toast"></div>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="sec2">2. 隐私保护与安全门禁</h2>
+        <label for="privacyMode" data-i18n="lblPrivacy">采集隐私模式</label>
+        <select id="privacyMode">
+          <option value="hybrid">hybrid (L1 AX + On-Demand L2 Visual)</option>
+          <option value="ax_only">ax_only (Text AX Tree Only · Zero Pixels Sent)</option>
+        </select>
+
+        <div class="check-row">
+          <input id="highRiskConfirm" type="checkbox" />
+          <label for="highRiskConfirm" style="margin:0;color:var(--fg);" data-i18n="chkConfirm">高危操作（删除/发送/支付/密码）强制人工确认</label>
+        </div>
+        <div class="check-row">
+          <input id="appNotesEnabled" type="checkbox" />
+          <label for="appNotesEnabled" style="margin:0;color:var(--fg);" data-i18n="chkNotes">启用 Per-App Notes（仅对当前前台应用注入专属记忆）</label>
+        </div>
+
+        <label for="blacklist-input" data-i18n="lblBlacklist">ScreenCaptureKit 敏感应用物理黑名单</label>
+        <div class="row">
+          <input id="blacklist-input" type="text" placeholder="com.apple.Notes" />
+          <button id="add-blacklist" class="primary" data-i18n="btnAdd">添加</button>
+        </div>
+        <div id="blacklist-list"></div>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="sec3">3. 在线调试与 Dry-Run 演练</h2>
+        <label for="test-mode" data-i18n="lblMode">运行模式</label>
+        <select id="test-mode">
+          <option value="dry-run">Dry-Run / 演练 (Preview only, zero clicks)</option>
+          <option value="guide">Guide / 指导 (Overlay highlights)</option>
+          <option value="act">Act / 执行 (Real mouse &amp; keyboard)</option>
+        </select>
+        <label for="test-goal" data-i18n="lblGoal">指令内容</label>
+        <div class="row">
+          <input id="test-goal" type="text" placeholder="Dark Mode / Scroll down" />
+          <button id="run-test" class="primary" data-i18n="btnRun">运行</button>
+        </div>
+        <div id="run-result" class="toast"></div>
+
+        <h2 style="margin-top:18px;" data-i18n="sec4">4. Per-App Notes（单应用专属指令）</h2>
+        <div class="row">
+          <input id="note-app" type="text" placeholder="Mail" style="max-width:120px;" />
+          <input id="note-text" type="text" placeholder="Sign with Best, Alex" />
+          <button id="add-note" class="primary" data-i18n="btnAdd">添加</button>
+        </div>
+        <div id="notes-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <h2 style="margin:0;" data-i18n="sec5">5. 费用、审计轨迹与已录制 Skill</h2>
+          <button id="clear-traces" data-i18n="btnClear">清空轨迹</button>
+        </div>
+        <div id="cost-summary" class="sub" style="margin-bottom:8px;"></div>
+        <div id="traces-list"></div>
+        <h2 style="margin-top:16px;" data-i18n="secSkills">已编译 Skill</h2>
+        <div id="skills-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DICT = {
+      zh: {
+        title: 'linengdive 本地后台配置中心',
+        subtitle: '双脑混合桌面操控 · 对标 Skydive & Freefall · ',
+        helpLink: '查看使用帮助手册 →',
+        sec1: '1. 会员订阅 / 模型配置（支持 Codex、Gemini 等会员直连）',
+        lblProvider: '模型提供方（优先推荐已登录会员模式，免 API Key）',
+        subHint: '当前为会员订阅模式：直接调用本机已登录的官方 CLI，无需填写 API Key。',
+        lblApiKey: 'API Key（本地保存，留空保持不变）',
+        lblBaseUrl: '自定义 Base URL（OpenAI 兼容 / 本地 Ollama 时填写）',
+        lblL1: 'L1 语义模型',
+        lblL2: 'L2 视觉模型',
+        lblBudget: '每日预算熔断上限 (USD，仅 API Key 模式计费)',
+        btnSave: '保存配置',
+        btnTest: '测试连通性',
+        btnRefresh: '刷新状态',
+        sec2: '2. 隐私保护与安全门禁',
+        lblPrivacy: '采集隐私模式',
+        chkConfirm: '高危操作（删除/发送/支付/密码）强制人工确认',
+        chkNotes: '启用 Per-App Notes（仅对当前前台应用注入专属记忆）',
+        lblBlacklist: 'ScreenCaptureKit 敏感应用物理黑名单',
+        btnAdd: '添加',
+        sec3: '3. 在线调试与 Dry-Run 演练',
+        lblMode: '运行模式',
+        lblGoal: '指令内容',
+        btnRun: '运行',
+        sec4: '4. Per-App Notes（单应用专属指令）',
+        sec5: '5. 费用、审计轨迹与已录制 Skill',
+        btnClear: '清空轨迹',
+        secSkills: '已编译 Skill',
+        saved: '配置已保存并同步生效',
+        testing: '正在测试连通性（会员 CLI 约需数秒）…',
+        running: '运行中…',
+        remove: '移除',
+        del: '删除',
+        replay: '回放',
+        emptyBl: '暂无屏蔽应用',
+        emptyNotes: '暂无单应用笔记',
+        emptyTraces: '暂无执行轨迹',
+        emptySkills: '暂无已录制 Skill',
+      },
+      en: {
+        title: 'linengdive Local Admin Console',
+        subtitle: 'Dual-Brain Desktop Agent · Benchmarking Skydive & Freefall · ',
+        helpLink: 'Open Help Manual →',
+        sec1: '1. Subscription CLI / Model Provider (Codex, Gemini, AGY, Claude)',
+        lblProvider: 'Model Provider (Subscription CLI needs no API key)',
+        subHint: 'Subscription mode active: invokes your locally logged-in official CLI with zero extra API key.',
+        lblApiKey: 'API Key (saved locally; leave blank to keep current)',
+        lblBaseUrl: 'Custom Base URL (for OpenAI-compatible / Ollama)',
+        lblL1: 'L1 Semantic Model',
+        lblL2: 'L2 Visual Model',
+        lblBudget: 'Daily Budget Cap (USD, API Key mode only)',
+        btnSave: 'Save Settings',
+        btnTest: 'Test Connection',
+        btnRefresh: 'Refresh',
+        sec2: '2. Privacy Shield & Safety Gates',
+        lblPrivacy: 'Capture Privacy Mode',
+        chkConfirm: 'Require confirmation for delete / send / pay / password actions',
+        chkNotes: 'Enable Per-App Notes (injected only when matching app is frontmost)',
+        lblBlacklist: 'ScreenCaptureKit Excluded App Blacklist',
+        btnAdd: 'Add',
+        sec3: '3. Live Sandbox & Dry-Run Tester',
+        lblMode: 'Execution Mode',
+        lblGoal: 'Goal / Prompt',
+        btnRun: 'Run',
+        sec4: '4. Per-App Notes (App-Specific Instructions)',
+        sec5: '5. Cost Meter, Audit Traces & Recorded Skills',
+        btnClear: 'Clear Traces',
+        secSkills: 'Compiled Skills',
+        saved: 'Settings saved & synced',
+        testing: 'Testing provider connection (CLI may take a few seconds)…',
+        running: 'Running…',
+        remove: 'Remove',
+        del: 'Delete',
+        replay: 'Replay',
+        emptyBl: 'No blacklisted apps',
+        emptyNotes: 'No per-app notes yet',
+        emptyTraces: 'No audit traces yet',
+        emptySkills: 'No recorded Skills yet',
+      },
+    };
+
+    let state = null;
+    let lang = 'zh';
+
+    function t(key) {
+      return (DICT[lang] && DICT[lang][key]) || DICT.zh[key] || key;
+    }
+
+    function applyI18n() {
+      document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+      document.title = t('title');
+      document.getElementById('toggle-lang').textContent = lang === 'zh' ? 'English' : '中文';
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const k = el.getAttribute('data-i18n');
+        if (k) el.textContent = t(k);
+      });
+    }
+
+    async function api(path, opts) {
+      const resp = await fetch(path, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+      return resp.json();
+    }
+
+    function pill(label, ok) {
+      return `<span class="pill ${ok ? 'ok' : 'err'}">${label}</span>`;
+    }
+
+    function updateProviderFields(provider) {
+      const isSub = ['codex_cli', 'gemini_cli', 'agy_cli', 'claude_cli'].includes(provider);
+      const isDemo = provider === 'demo';
+      document.getElementById('sub-hint').style.display = isSub ? 'block' : 'none';
+      document.getElementById('apikey-fields').style.display = (isSub || isDemo) ? 'none' : 'block';
+    }
+
+    function render() {
+      if (!state) return;
+      lang = state.config?.language === 'en' ? 'en' : 'zh';
+      applyI18n();
+
+      const p = state.permissions || {};
+      document.getElementById('status-pills').innerHTML = [
+        pill(state.daemonOnline ? (lang === 'zh' ? 'Native 在线' : 'Native Online') : (lang === 'zh' ? 'Native 离线' : 'Native Offline'), state.daemonOnline),
+        pill((lang === 'zh' ? '辅助功能 ' : 'AX ') + (p.accessibility ? '✓' : '✗'), !!p.accessibility),
+        pill((lang === 'zh' ? '屏幕录制 ' : 'Screen ') + (p.screenRecording ? '✓' : '✗'), !!p.screenRecording),
+        pill((lang === 'zh' ? '麦克风 ' : 'Mic ') + (p.microphone ? '✓' : '✗'), !!p.microphone),
+      ].join('');
+
+      const c = state.config;
+      document.getElementById('cli-badges').innerHTML = (state.cliAccounts || []).map(a =>
+        pill(a.binary + (lang === 'zh' ? ' 会员 ' : ' CLI ') + (a.installed ? '✓' : '✗'), !!a.installed)
+      ).join('');
+      document.getElementById('provider').value = c.provider || 'gemini_cli';
+      updateProviderFields(document.getElementById('provider').value);
+      document.getElementById('apiBaseUrl').value = c.apiBaseUrl || '';
+      document.getElementById('l1Model').value = c.l1Model || '';
+      document.getElementById('l2Model').value = c.l2Model || '';
+      document.getElementById('dailyBudgetUsd').value = c.dailyBudgetUsd ?? 1.0;
+      document.getElementById('privacyMode').value = c.privacyMode || 'hybrid';
+      document.getElementById('highRiskConfirm').checked = !!c.highRiskConfirm;
+      document.getElementById('appNotesEnabled').checked = !!c.appNotesEnabled;
+
+      document.getElementById('blacklist-list').innerHTML = (c.appBlacklist || []).map(id =>
+        `<div class="row-between"><code>${id}</code><button data-rm-bl="${id}">${t('remove')}</button></div>`
+      ).join('') || `<div class="row-between">${t('emptyBl')}</div>`;
+
+      const notesEntries = Object.entries(state.appNotes || {});
+      document.getElementById('notes-list').innerHTML = notesEntries.map(([app, list]) =>
+        `<div class="row-between"><div><strong>${app}</strong>: ${list.join('; ')}</div><button data-rm-note="${app}">${t('del')}</button></div>`
+      ).join('') || `<div class="row-between">${t('emptyNotes')}</div>`;
+
+      const cost = state.cost || {};
+      document.getElementById('cost-summary').textContent = lang === 'zh'
+        ? `今日预计费用：$${Number(cost.totalEstimatedUsd || 0).toFixed(4)} / 预算上限 $${Number(cost.dailyBudgetUsd || 1).toFixed(2)}`
+        : `Estimated today: $${Number(cost.totalEstimatedUsd || 0).toFixed(4)} / Budget cap $${Number(cost.dailyBudgetUsd || 1).toFixed(2)}`;
+
+      document.getElementById('traces-list').innerHTML = (state.traces || []).slice(0, 10).map(tr =>
+        `<div class="row-between"><div><strong>${tr.appName || 'App'}</strong> · ${tr.action?.intent || ''}</div><code>${tr.tier} / ${tr.outcome}</code></div>`
+      ).join('') || `<div class="row-between">${t('emptyTraces')}</div>`;
+
+      document.getElementById('skills-list').innerHTML = (state.skills || []).map(s =>
+        `<div class="row-between"><div><strong>${s.name}</strong> (${(s.steps || []).length})</div><button class="primary" data-replay="${s.id}">${t('replay')}</button></div>`
+      ).join('') || `<div class="row-between">${t('emptySkills')}</div>`;
+    }
+
+    async function refresh() {
+      state = await api('/api/state');
+      render();
+    }
+
+    async function saveConfig(extra = {}) {
+      const payload = {
+        language: lang,
+        provider: document.getElementById('provider').value,
+        apiBaseUrl: document.getElementById('apiBaseUrl').value.trim(),
+        l1Model: document.getElementById('l1Model').value.trim(),
+        l2Model: document.getElementById('l2Model').value.trim(),
+        dailyBudgetUsd: Number(document.getElementById('dailyBudgetUsd').value || 1.0),
+        privacyMode: document.getElementById('privacyMode').value,
+        highRiskConfirm: document.getElementById('highRiskConfirm').checked,
+        appNotesEnabled: document.getElementById('appNotesEnabled').checked,
+        ...extra,
+      };
+      const key = document.getElementById('apiKey').value.trim();
+      if (key) payload.geminiApiKey = key;
+      state = await api('/api/config', { method: 'POST', body: JSON.stringify(payload) });
+      document.getElementById('apiKey').value = '';
+      document.getElementById('model-toast').textContent = t('saved');
+      render();
+    }
+
+    document.getElementById('toggle-lang').addEventListener('click', async () => {
+      lang = lang === 'zh' ? 'en' : 'zh';
+      await saveConfig({ language: lang });
+    });
+
+    document.getElementById('provider').addEventListener('change', (e) => {
+      updateProviderFields(e.target.value);
+    });
+
+    document.getElementById('test-provider').addEventListener('click', async () => {
+      await saveConfig();
+      const toast = document.getElementById('model-toast');
+      toast.textContent = t('testing');
+      const res = await api('/api/test-provider', { method: 'POST', body: '{}' });
+      toast.textContent = (res.ok ? '✓ ' : '✗ ') + (res.detail || '');
+    });
+
+    document.getElementById('save-model').addEventListener('click', () => saveConfig());
+    document.getElementById('refresh-state').addEventListener('click', refresh);
+    document.getElementById('privacyMode').addEventListener('change', () => saveConfig());
+    document.getElementById('highRiskConfirm').addEventListener('change', () => saveConfig());
+    document.getElementById('appNotesEnabled').addEventListener('change', () => saveConfig());
+
+    document.getElementById('add-blacklist').addEventListener('click', async () => {
+      const input = document.getElementById('blacklist-input');
+      const id = input.value.trim();
+      if (!id) return;
+      input.value = '';
+      await saveConfig({ addBundleId: id });
+    });
+
+    document.getElementById('add-note').addEventListener('click', async () => {
+      const appKey = document.getElementById('note-app').value.trim();
+      const note = document.getElementById('note-text').value.trim();
+      if (!appKey || !note) return;
+      document.getElementById('note-text').value = '';
+      await api('/api/notes', { method: 'POST', body: JSON.stringify({ appKey, note }) });
+      await refresh();
+    });
+
+    document.getElementById('run-test').addEventListener('click', async () => {
+      const goal = document.getElementById('test-goal').value.trim();
+      const mode = document.getElementById('test-mode').value;
+      if (!goal) return;
+      document.getElementById('run-result').textContent = t('running');
+      const res = await api('/api/run', { method: 'POST', body: JSON.stringify({ goal, mode }) });
+      document.getElementById('run-result').textContent = `[${res.status}] ${res.summary}`;
+      await refresh();
+    });
+
+    document.getElementById('clear-traces').addEventListener('click', async () => {
+      await api('/api/traces/clear', { method: 'POST', body: '{}' });
+      await refresh();
+    });
+
+    document.body.addEventListener('click', async (e) => {
+      const rmBl = e.target.getAttribute('data-rm-bl');
+      if (rmBl) await saveConfig({ removeBundleId: rmBl });
+      const rmNote = e.target.getAttribute('data-rm-note');
+      if (rmNote) {
+        await api('/api/notes', { method: 'DELETE', body: JSON.stringify({ appKey: rmNote }) });
+        await refresh();
+      }
+      const replay = e.target.getAttribute('data-replay');
+      if (replay) {
+        const res = await api('/api/skills/replay', { method: 'POST', body: JSON.stringify({ idOrName: replay }) });
+        document.getElementById('run-result').textContent = res.summary || 'OK';
+        await refresh();
+      }
+    });
+
+    refresh();
+  </script>
+</body>
+</html>

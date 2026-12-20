@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>linengdive 控制台</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: var(--color-background-primary, #ffffff);
+      --bg-sec: var(--color-background-secondary, #f4f4f5);
+      --fg: var(--color-text-primary, #18181b);
+      --fg-sec: var(--color-text-secondary, #52525b);
+      --border: var(--color-border-primary, #e4e4e7);
+      --accent: #2563eb;
+      --accent-fg: #ffffff;
+      --ok: #047857;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --warn: #b45309;
+      --err: #b91c1c;
+      --err-bg: rgba(239, 68, 68, 0.12);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ok: #6ee7b7;
+        --warn: #fcd34d;
+        --err: #fca5a5;
+        --accent: #3b82f6;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 16px; margin: 0; font-weight: 700; }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .badge.online { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+    .badge.offline { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card {
+      background: var(--bg-sec);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .label { font-size: 11px; color: var(--fg-sec); }
+    .value { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    section { margin-top: 14px; }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    h2 { font-size: 13px; margin: 0; color: var(--fg-sec); font-weight: 600; }
+    .controls { display: flex; gap: 6px; margin-bottom: 8px; }
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 12px;
+    }
+    button {
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-sec);
+      color: var(--fg);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+    .list { display: flex; flex-direction: column; gap: 6px; }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      background: var(--bg-sec);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    .status-note {
+      font-size: 11px;
+      color: var(--fg-sec);
+      margin-top: 8px;
+      min-height: 16px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>linengdive 控制台</h1>
+    <span id="daemon-badge" class="badge offline">离线</span>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">隐私模式</div>
+      <div id="privacy-mode" class="value">hybrid</div>
+      <button id="toggle-privacy" style="margin-top:6px;">切换为 ax_only</button>
+    </div>
+    <div class="card">
+      <div class="label">预计费用 (今日)</div>
+      <div id="cost-total" class="value">$0.0000</div>
+    </div>
+    <div class="card">
+      <div class="label">已录制 Skill</div>
+      <div id="skill-count" class="value">0</div>
+    </div>
+    <div class="card">
+      <div class="label">审计记录</div>
+      <div id="trace-count" class="value">0</div>
+    </div>
+  </div>
+
+  <section>
+    <div class="section-head">
+      <h2>隐私屏蔽黑名单 (ScreenCaptureKit 物理过滤)</h2>
+    </div>
+    <div class="controls">
+      <input id="bundle-input" type="text" placeholder="输入 bundleId，例如 com.apple.Notes" />
+      <button id="add-bundle" class="primary">添加屏蔽</button>
+    </div>
+    <div id="blacklist" class="list"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>近期执行轨迹</h2>
+      <button id="clear-traces">清空记录</button>
+    </div>
+    <div id="traces" class="list"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>已编译 Skill</h2>
+    </div>
+    <div id="skills" class="list"></div>
+  </section>
+
+  <div id="status-note" class="status-note"></div>
+
+  <script>
+    let currentPrivacy = 'hybrid';
+    let rpcSeq = 0;
+
+    function callAppTool(name, args) {
+      const id = 'app_' + (++rpcSeq);
+      setNote('正在执行 ' + name + '…');
+      window.parent.postMessage({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: { name, arguments: args || {} },
+      }, '*');
+    }
+
+    function setNote(text) {
+      document.getElementById('status-note').textContent = text;
+    }
+
+    function applyTheme(vars) {
+      if (!vars) return;
+      for (const [k, v] of Object.entries(vars)) {
+        document.documentElement.style.setProperty(k, v);
+      }
+    }
+
+    function render(data) {
+      if (!data) return;
+      const badge = document.getElementById('daemon-badge');
+      badge.textContent = data.daemonOnline ? '在线 (Native)' : '离线';
+      badge.className = 'badge ' + (data.daemonOnline ? 'online' : 'offline');
+
+      currentPrivacy = data.privacyMode || 'hybrid';
+      document.getElementById('privacy-mode').textContent = currentPrivacy;
+      document.getElementById('toggle-privacy').textContent =
+        currentPrivacy === 'hybrid' ? '切换为 ax_only' : '切换为 hybrid';
+
+      const total = data.cost?.totalEstimatedUsd ?? 0;
+      document.getElementById('cost-total').textContent = '$' + Number(total).toFixed(4);
+      document.getElementById('skill-count').textContent = String((data.skills || []).length);
+      document.getElementById('trace-count').textContent = String((data.traces || []).length);
+
+      const bl = document.getElementById('blacklist');
+      bl.innerHTML = (data.appBlacklist || []).map(id =>
+        `<div class="row"><code>${id}</code><button data-remove-bundle="${id}">移除</button></div>`
+      ).join('') || '<div class="row">暂无屏蔽应用</div>';
+
+      const tr = document.getElementById('traces');
+      tr.innerHTML = (data.traces || []).slice(0, 12).map(t =>
+        `<div class="row"><div><strong>${t.appName || 'App'}</strong> · ${t.action?.intent || ''}</div><code>${t.tier} / ${t.outcome}</code></div>`
+      ).join('') || '<div class="row">暂无执行轨迹</div>';
+
+      const sk = document.getElementById('skills');
+      sk.innerHTML = (data.skills || []).map(s =>
+        `<div class="row"><div><strong>${s.name}</strong> · ${s.description || ''}</div><button class="primary" data-replay-skill="${s.id}">回放</button></div>`
+      ).join('') || '<div class="row">暂无录制 Skill</div>';
+    }
+
+    document.getElementById('toggle-privacy').addEventListener('click', () => {
+      const next = currentPrivacy === 'hybrid' ? 'ax_only' : 'hybrid';
+      callAppTool('app_update_privacy', { privacyMode: next });
+    });
+
+    document.getElementById('add-bundle').addEventListener('click', () => {
+      const input = document.getElementById('bundle-input');
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      callAppTool('app_update_privacy', { addBundleId: val });
+    });
+
+    document.getElementById('clear-traces').addEventListener('click', () => {
+      callAppTool('app_clear_traces', {});
+    });
+
+    document.body.addEventListener('click', (e) => {
+      const rm = e.target.getAttribute('data-remove-bundle');
+      if (rm) callAppTool('app_update_privacy', { removeBundleId: rm });
+      const replay = e.target.getAttribute('data-replay-skill');
+      if (replay) callAppTool('app_replay_skill', { idOrName: replay });
+    });
+
+    window.addEventListener('message', (event) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.method === 'ui/notifications/host-context-changed') {
+        applyTheme(msg.params?.styles?.variables);
+      }
+      if (msg.method === 'ui/notifications/tool-result') {
+        render(msg.params?.structuredContent);
+        setNote('已同步最新状态');
+      }
+      if (msg.id && String(msg.id).startsWith('app_') && msg.result?.structuredContent) {
+        render(msg.result.structuredContent);
+        setNote('操作已生效');
+      }
+    });
+  </script>
+</body>
+</html>

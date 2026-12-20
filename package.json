@@ -1,0 +1,24 @@
+{
+  "name": "gravity-dive",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dual-brain real-time desktop control, screen guidance, and Skill recording companion for Google Antigravity (benchmarking ChatGPT Skydive).",
+  "type": "module",
+  "scripts": {
+    "build:native": "swift build --package-path native -c release",
+    "build:native:debug": "swift build --package-path native",
+    "package:app": "bash scripts/package-app.sh",
+    "package:dmg": "bash scripts/package-dmg.sh",
+    "test:native": "swift test --package-path native",
+    "poc": "swift run --package-path native GravityDivePoC",
+    "daemon": "node --experimental-strip-types brain/src/daemon.ts",
+    "test:brain": "node --experimental-strip-types --test brain/test/*.test.ts",
+    "test:hook": "node --test plugin/scripts/pre-tool-safety.test.mjs",
+    "test": "npm run test:brain && npm run test:hook",
+    "check:plugin": "node -e \"JSON.parse(require('fs').readFileSync('plugin/plugin.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/mcp_config.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/hooks.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/sidecars/desktop-daemon/sidecar.json','utf8')); console.log('All plugin JSON manifests valid.')\"",
+    "install:plugin": "bash scripts/install-plugin.sh"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
