@@ -206,3 +206,24 @@ test('PersistentPowerShellSession reuses a single warm worker process across mul
     session.close();
   }
 });
+
+test('PersistentPowerShellSession unrefs idle worker so short-lived Node processes exit without hanging', async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const execFileAsync = promisify(execFile);
+
+  const probe = `
+    import { PersistentPowerShellSession } from './brain/src/adapters/windows-adapter.ts';
+    const worker = "const rl=require('node:readline').createInterface({input:process.stdin}); rl.on('line',()=>process.stdout.write(JSON.stringify({ok:true,outB64:Buffer.from('OK').toString('base64')})+'\\\\n'));";
+    const s = new PersistentPowerShellSession({ binary: process.execPath, args: ['-e', worker] });
+    const res = await s.exec('ping');
+    if (res !== 'OK') process.exit(2);
+    // Intentionally omit s.close() to verify idle unref lets Node exit immediately
+  `;
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    ['--experimental-strip-types', '--input-type=module', '-e', probe],
+    { cwd: REPO_ROOT, timeout: 4000 },
+  );
+  assert.equal(stdout.trim(), '');
+});

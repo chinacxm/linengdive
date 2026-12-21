@@ -243,16 +243,21 @@ test('CLI doctor reports cross-platform fields and connect antigravity works in 
 
 // Live OS integration test that executes on real GitHub Actions Windows runners
 if (process.platform === 'win32') {
-  test('Live Windows runner: PowerShell ping + Win32 DPAPI credential round-trip', async () => {
+  test('Live Windows runner: warm PowerShell UIA worker + multi-slot Win32 DPAPI round-trip', async () => {
     const win = new WindowsNativeAdapter(DEFAULT_CONFIG);
-    assert.equal(await win.ping(), true);
-    const ctx = await win.getContext();
-    assert.ok(ctx.displayWidth > 0 && ctx.displayHeight > 0);
+    try {
+      assert.equal(await win.ping(), true);
+      const ctx = await win.getContext();
+      assert.ok(ctx.displayWidth > 0 && ctx.displayHeight > 0);
+      assert.equal(win.getWarmSpawnCount(), 1);
+    } finally {
+      win.close();
+    }
 
-    const saved = writeApiKeyToKeychain('sk-ant-dpapi-ci-test-123456');
+    const saved = writeApiKeyToKeychain('sk-ant-dpapi-ci-test-123456', 'anthropic');
     assert.equal(saved, true);
-    assert.equal(readApiKeyFromKeychain(), 'sk-ant-dpapi-ci-test-123456');
-    assert.equal(deleteApiKeyFromKeychain(), true);
-    assert.equal(readApiKeyFromKeychain(), undefined);
+    assert.equal(readApiKeyFromKeychain('anthropic'), 'sk-ant-dpapi-ci-test-123456');
+    assert.equal(deleteApiKeyFromKeychain('anthropic'), true);
+    assert.equal(readApiKeyFromKeychain('anthropic'), undefined);
   });
 }

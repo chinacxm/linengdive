@@ -128,6 +128,21 @@ export class PersistentPowerShellSession {
     return this.spawnCount;
   }
 
+  private setReferenced(referenced: boolean): void {
+    if (!this.child) return;
+    if (referenced) {
+      this.child.ref();
+      (this.child.stdin as unknown as { ref?: () => void })?.ref?.();
+      (this.child.stdout as unknown as { ref?: () => void })?.ref?.();
+      (this.child.stderr as unknown as { ref?: () => void })?.ref?.();
+    } else {
+      this.child.unref();
+      (this.child.stdin as unknown as { unref?: () => void })?.unref?.();
+      (this.child.stdout as unknown as { unref?: () => void })?.unref?.();
+      (this.child.stderr as unknown as { unref?: () => void })?.unref?.();
+    }
+  }
+
   private ensureSpawned(): ChildProcessWithoutNullStreams {
     if (this.child && this.child.exitCode === null && !this.child.killed) {
       return this.child;
@@ -139,6 +154,7 @@ export class PersistentPowerShellSession {
     this.child = child;
     this.spawnCount += 1;
     this.buffer = '';
+    this.setReferenced(false);
 
     child.stdout.on('data', (chunk) => {
       this.buffer += String(chunk);
@@ -184,6 +200,7 @@ export class PersistentPowerShellSession {
       if (typeof parsed.ok !== 'boolean') return;
       this.active = null;
       clearTimeout(cur.timer);
+      this.setReferenced(false);
       if (parsed.ok) {
         const text = Buffer.from(parsed.outB64 ?? '', 'base64').toString('utf8');
         cur.resolve(text.trim());
@@ -213,11 +230,13 @@ export class PersistentPowerShellSession {
           }
         }, timeoutMs);
         this.active = { resolve, reject, timer };
+        this.setReferenced(true);
         child.stdin.write(payload + '\n', 'utf8', (err) => {
           if (err && this.active) {
             const cur = this.active;
             this.active = null;
             clearTimeout(cur.timer);
+            this.setReferenced(false);
             reject(err);
           }
         });
@@ -234,6 +253,11 @@ export class PersistentPowerShellSession {
       this.active = null;
     }
     if (this.child) {
+      try {
+        this.child.stdin.end();
+      } catch {
+        // ignore closed pipe
+      }
       this.child.kill();
       this.child = null;
     }
@@ -697,6 +721,10 @@ $t.Start()
 
   async updateHUD(_state: string, _text: string, _costUsd?: number): Promise<void> {
     // Windows status is mirrored live in the local Admin Console (127.0.0.1:38420)
+  }
+
+  getWarmSpawnCount(): number {
+    return this.warmSession?.getSpawnCount() ?? 0;
   }
 
   close(): void {
