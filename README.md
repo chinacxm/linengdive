@@ -1,81 +1,318 @@
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/chinacxm/linengdive/blob/main/LICENSE)
+[![CI](https://github.com/chinacxm/linengdive/actions/workflows/ci.yml/badge.svg)](https://github.com/chinacxm/linengdive/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/chinacxm/linengdive?label=release&color=1d4ed8)](https://github.com/chinacxm/linengdive/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-brightgreen.svg)](#cross-platform-support-matrix)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22.0.0-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Swift](https://img.shields.io/badge/Swift-6.0%2B-F05138.svg?logo=swift&logoColor=white)](https://www.swift.org/)
+
 # linengdive
 
-对标 **ChatGPT Skydive**、**Freefall** 与 **DeskDive** 的 **跨平台 Antigravity 双脑混合桌面实时操控软件**（全面支持 **macOS / Windows 10 & 11 / Linux X11 & Wayland**，当前版本 **v0.5.0**）。
+**linengdive** 是一款开源、跨平台（**macOS / Windows / Linux**）的**双脑混合桌面实时操控与屏幕教学智能体**，面向 Google Antigravity、Claude Code、Codex 与 Cursor 等多宿主 AI 生态设计。
 
-> 完整图文与技术手册见 [HELP.md](./HELP.md)（或 `http://127.0.0.1:38420/help`），macOS 实机跨 App 压测数据见 [BENCHMARKS.md](./BENCHMARKS.md)。
+linengdive 采用**原生 OS 伴生层 + 本地 TypeScript 快脑编排层**分离架构：高频的界面无障碍语义树提取（`AXUIElement` / `UI Automation` / `AT-SPI2`）、按需截屏、安全门禁与键鼠合成均在本地毫秒级闭环，仅在需要工程代码/终端操作时交回主智能体（`L0_DIRECT`），大幅降低 Token 消耗与响应延迟。
 
-## 跨平台原生适配矩阵（v0.5.0）
+linengdive 保持**模型提供方中立（Provider-Agnostic）**，同时支持 **原生 Anthropic Claude API**、**Google Gemini API**、**OpenAI 兼容接口（含本地 Ollama）**，以及免额外 API 费用的 **Claude / Codex / Gemini / Antigravity 会员 CLI 常驻流式直连**。
 
-| 操作系统 | 原生执行后端 | 无障碍 / 语义树 | 隐私截屏 | 高危物理确认 & 300ms Calm 守卫 | 密钥安全存储 | 发行包 |
+```mermaid
+flowchart LR
+  subgraph Hosts["AI Hosts & User Surfaces"]
+    H1["Antigravity / Claude Code / Codex / Cursor (MCP)"]
+    H2["Floating HUD & Click-Through Overlay"]
+    H3["Local Bilingual Admin Console (127.0.0.1:38420)"]
+  end
+
+  subgraph Brain["Fast Brain Orchestrator (TypeScript / Node.js 22+)"]
+    B1["HybridRouter (L0 Direct -> L1 AX -> L2 Visual)"]
+    B2["LinengDiveEngine (Multi-Step Self-Healing + Envelope Fence)"]
+    B3["SafetyGuard + CostTracker + AppNotes + SkillRecorder"]
+    B4["UnifiedModelProvider + PersistentCLISession"]
+  end
+
+  subgraph Models["Model Providers"]
+    M1["Anthropic Claude API / claude CLI (stream-json)"]
+    M2["Gemini API / gemini CLI (ACP) / Live Voice"]
+    M3["Codex CLI / AGY CLI (stream-json)"]
+    M4["OpenAI-Compatible / Local Ollama / Offline Demo"]
+  end
+
+  subgraph Native["Cross-Platform Native Layer"]
+    N1["macOS: Swift 6 App + 0700 Unix Socket + flock"]
+    N2["Windows: PowerShell + .NET UIA + Win32 + DPAPI"]
+    N3["Linux: X11/Wayland + AT-SPI2 + xdotool/ydotool + zenity"]
+  end
+
+  H1 --> B2
+  H2 --> B2
+  H3 --> B2
+  B2 --> B1
+  B2 --> B3
+  B2 --> B4
+  B4 --> M1
+  B4 --> M2
+  B4 --> M3
+  B4 --> M4
+  B2 --> N1
+  B2 --> N2
+  B2 --> N3
+```
+
+---
+
+## Key features
+
+* **三系统原生桌面控制**：统一 `NativeAdapter` 抽象层，原生支持 **macOS 14+**（Swift 6 伴生 App）、**Windows 10/11**（内置 PowerShell + .NET UI Automation + Win32，零额外依赖）与 **Linux X11 / Wayland**（`xdotool` / `ydotool` + AT-SPI2）。
+* **三级混合路由（`L0 → L1 → L2`）**：代码/终端任务直交主智能体（`L0_DIRECT`）；常规桌面 UI 优先走毫秒级无障碍语义树（`L1_AX_SEMANTIC`）；仅对自绘/稀疏窗口按需升级视觉识图与多步自愈（`L2_VISUAL_CU`）。
+* **全模型矩阵与零冷启常驻会话**：支持原生 **Anthropic Claude API**（`claude-haiku-4-5` / `claude-sonnet-4-6` / `claude-opus-4-6`）、**Google Gemini API**、**OpenAI 兼容 / Ollama**，以及 **Claude / AGY `stream-json` 常驻子进程**、**Gemini ACP**、**Codex CLI** 会员免 Key 直连。
+* **四种核心工作模式**：内置 **演练（`dry-run` 零点击预览）**、**指导（`guide` 透明穿透高亮教学）**、**执行（`act` 真实键鼠操控）** 与 **AGY 转交（`antigravity`）**。
+* **纵深安全与防误点体系**：
+  * 高危动词（删除/发送/发布/支付/密码）强制弹出**原生桌面物理 `Confirm` 确认卡**（拒绝合成事件与外部 MCP 自动批准）。
+  * 每次真实点击前执行 **300ms `Calm` 指针静止守卫**（物理位移 ≥ 3px 立即取消）。
+  * **`ObservationEnvelope` 坐标围栏**：模型思考期间若前台应用切换，立即中止防止错窗点击。
+  * **10ms 级硬件急停**：物理晃动鼠标（>15px）、连按两次 `Esc` 或点击 `Stop` 瞬间熔断，并自动 `releaseHeldInputs()` 释放卡住的修饰键与鼠标键。
+* **系统级隐私保护与凭据加密**：抓屏物理黑名单默认屏蔽密码管理器与自身 HUD；密码输入框禁止读取；`Per-App Notes` 自动拦截 API Key/Token/密码泄露；密钥分别加密存于 **macOS Keychain / Windows DPAPI / Linux Secret Service**。
+* **本地双语 Web 后台与 MCP App 控制台**：内置 `http://127.0.0.1:38420` 中英文配置中心与在线帮助手册（`/help`），以及 Antigravity SEP-1865 侧边栏 Dashboard，全程 `Host/Origin` + 随机 `X-Linengdive-Token` CSRF + CSP 防护。
+* **Live 全双工语音（macOS）与录制 Skill 复放**：支持 16kHz VAD 采音 / 24kHz 实时播报与瞬间打断；支持录制参数化桌面流程并一键确定性回放。
+* **单命令体检与多宿主接入**：提供 `linengdive doctor --json` 环境诊断与 `linengdive connect <antigravity|claude-code|codex|cursor>` 无损 MCP 接入，零第三方 npm 依赖。
+
+---
+
+## Cross-platform support matrix
+
+| 操作系统 | 原生执行后端 | 无障碍语义树 | 隐私截屏 | 高危确认 & 300ms Calm 守卫 | 凭据加密存储 | 发行包 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **macOS 14+** | `native/` Swift 6 App + `0700` Unix Socket + `flock` | `AXUIElement`（屏蔽 `AXSecureTextField`） | `ScreenCaptureKit`（物理剔除黑名单与自身 HUD） | 原生 SwiftUI `Confirm` 浮动卡 + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.5.0-arm64.dmg` |
-| **Windows 10 / 11** | `WindowsNativeAdapter`（零额外依赖，内置 PowerShell + .NET + Win32 `User32`） | **Windows UI Automation**（屏蔽 `IsPassword`） | `.NET System.Drawing` + 隐私黑名单（`1password.exe` / `keepassxc.exe` / `bitwarden.exe`） | 原生置顶 **WinForms `Confirm` 对话框** + `GetCursorPos` 300ms Calm + 键鼠释放 | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.5.0-win-x64.zip`（含 `linengdive.bat` & `start-linengdive.ps1`） |
-| **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype`） | **AT-SPI2** (`pyatspi`，屏蔽 `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + 隐私黑名单（`keepassxc` / `1password` / `seahorse`） | 原生 **`zenity` / `kdialog` 确认框** + X11 300ms Calm 指针漂移取消 + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.5.0-linux-x64.tar.gz`（含 `linengdive.sh` / `.desktop` / 依赖脚本） |
+| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` 单写者锁 | `AXUIElement`（屏蔽 `AXSecureTextField`） | `ScreenCaptureKit`（物理剔除黑名单与自身 HUD） | 原生 SwiftUI `Confirm` 浮动卡 + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.5.0-arm64.dmg` |
+| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter`（零额外依赖，PowerShell `-EncodedCommand` + Win32 `User32`） | **Windows UI Automation**（屏蔽 `IsPassword`） | `.NET System.Drawing` + 黑名单（`1password.exe` / `keepassxc.exe` / `bitwarden.exe`） | 原生置顶 **WinForms `Confirm` 对话框** + `GetCursorPos` 300ms Calm + 键鼠释放 | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.5.0-win-x64.zip` |
+| **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype`） | **AT-SPI2** (`pyatspi`，屏蔽 `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + 黑名单（`keepassxc` / `1password` / `seahorse`） | 原生 **`zenity` / `kdialog` 确认框**（Fail-Closed）+ X11 300ms Calm + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.5.0-linux-x64.tar.gz` |
 
-## 架构总览
+---
 
-- **`native/`（Swift 6 原生伴生层）**：
-  - `AXTreeExtractor`：`AXUIElement` 语义树提取（L1 毫秒级定位）。
-  - `ScreenCaptureService`：`ScreenCaptureKit` 截屏 + **窗口/应用级物理黑名单排除**（1Password / Keychain / Bitwarden 默认屏蔽）+ **Fail-Closed 自身 HUD/Overlay 剔除** + 快速帧差分哈希。
-  - `InputController`：`CGEvent` 合成键鼠输入（带专属 Magic Tag，中文自动剪贴板注入）+ **300ms Calm 点击前指针静止守卫** + 只读 `CGEventTap` 物理鼠标位移/双击 `Esc` 急停熔断（并自动 `releaseHeldInputs` 释放卡键）。
-  - `ConfirmCardWindow`：原生系统级浮动确认卡（高危操作仅接受物理人工点击确认，防合成点击与外部 MCP 绕过）。
-  - `AudioPipeline`：`AVAudioEngine` 16kHz PCM 采音 + 本地能量 VAD（静默不推流）+ **24kHz PCM 实时播报与瞬间打断**。
-  - `OverlayWindowController`：全屏透明点击穿透批注层（高亮框、步骤徽章、箭头、虚拟光标）。
-  - `FloatingHUDController`：顶部居中 `.nonactivatingPanel` 悬浮胶囊（自动避让 MacBook 刘海 `safeAreaInsets.top`，演练/指导/执行/AGY 切换、一键麦克风开关、费用、Stop、齿轮直达后台）。
-  - `OnboardingWindowController`：4 步中英文首次启动引导向导（权限实时体检 + 会员模式引导）。
-  - `IPCServer` & `DesktopClaim`：`0700` 属主独占 Unix Domain Socket JSON-RPC 2.0（`/tmp/linengdive.sock`）+ `flock` 单写者运行锁防多实例抢鼠标。
-  - `LinengDiveBench` CLI：Phase 0 权限与 AX 提取延迟基准工具（`npm run poc`）。
-- **`brain/`（TypeScript 快脑编排层）**：
-  - `HybridRouter`：`L0_DIRECT`（交回 Antigravity Shell/Code/Skill）→ `L1_AX_SEMANTIC`（语义树优先）→ `L2_VISUAL_CU`（自绘应用/稀疏 AX 按需视觉兜底）。
-  - `UnifiedModelProvider` & `PersistentCLISession`：支持 **原生 Anthropic Claude API**（`claude-haiku-4-5` / `claude-sonnet-4-6` / `claude-opus-4-6`，含 L1 AX 规划与 L2 Base64 视觉识图及自定义代理 Base URL）、**Codex / Gemini / Antigravity / Claude 会员 CLI 直连（`agy` 与 `claude` 支持 `stream-json` 常驻零冷启会话，`gemini` 支持 ACP）**、Google Gemini API、OpenAI 兼容（OpenRouter/DeepSeek/Ollama）及离线 Demo。
-  - `LinengDiveEngine`：内置 **Observation Envelope 坐标围栏**（模型思考期间若前台 App 切换，立即中止执行防误点）+ 高危动作触发原生 `Confirm` 物理确认卡。
-  - `AdminServer`：本地双语 Web 后台（`127.0.0.1:38420`）与在线帮助手册（`/help`），内置 `Host`/`Origin` 校验 + 随机 `X-Linengdive-Token` CSRF 防护 + **macOS Keychain 密钥托管**（`keychain.ts`）。
-  - `SafetyGuard`、`CostTracker`、`FrameDiffDetector`、`GeminiLiveSession`、`AppNotesStore`（含 API Key/Token/密码正则过滤防泄露）、`SkillRecorder`、`TraceStore`。
-- **`plugin/`（Antigravity Global Plugin 包）**：
-  - `plugin.json`、`mcp_config.json`、`hooks.json`、`rules/AGENTS.md`、`skills/desktop-control/SKILL.md`、`sidecars/desktop-daemon/sidecar.json`。
-  - `scripts/pre-tool-safety.mjs`：`PreToolUse` 确定性高危门禁 Hook。
-  - `mcp-server/src/server.ts`：stdio MCP Server（含 `desktop_get_context`、`desktop_execute_goal`、`desktop_annotate_guide`、`desktop_list_skills`、`desktop_replay_skill`、`desktop_get_dashboard`）。
-  - `mcp-app/dashboard.html`：SEP-1865 单文件交互式控制台（实时状态、费用、隐私黑名单、审计轨迹、Skill 列表）。
+## Model providers & routing
 
-## 快速启动与验证
+| Provider ID | 类型 | 鉴权方式 | 默认 L1 (AX 语义) | 默认 L2 (视觉识图) | 协议与加速特性 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`anthropic`** | 原生 API | `ANTHROPIC_API_KEY` / 系统密钥库 (`sk-ant-...`) | `claude-haiku-4-5` | `claude-sonnet-4-6`（支持 `claude-opus-4-6`） | `POST /v1/messages` (`anthropic-version: 2023-06-01`)，原生 Base64 JPEG 视觉块，支持自定义代理 Base URL |
+| **`claude_cli`** | 会员 CLI | 本机已登录 `claude` CLI | 自动透传配置的 `claude-*` / 别名 | 自动透传配置的 `claude-*` / 别名 | `PersistentCLISession` 常驻 `stream-json` 零冷启（失败自动回退 `claude -p`），探测 `claude-agent-acp` |
+| **`agy_cli`** | 会员 CLI | 本机已登录 `agy` CLI | 账号默认模型 | 账号默认模型 | `PersistentCLISession` 常驻 `stream-json` 零冷启（失败自动回退 `agy -p`） |
+| **`gemini_cli`** | 会员 CLI | 本机已登录 `gemini` CLI | `gemini-3.5-flash-lite` | `gemini-3.6-flash` | `--skip-trust` + 内置 `--acp` 探测 |
+| **`codex_cli`** | 会员 CLI | 本机已登录 `codex` CLI | 账号默认模型 | 账号默认模型（`-i` 传图） | `codex exec --skip-git-repo-check -c model_reasoning_effort=low -o` + `codex-acp` 探测 |
+| **`gemini`** | 原生 API | `GEMINI_API_KEY` / 系统密钥库 | `gemini-3.5-flash-lite` | `gemini-3.6-flash` | Google AI Studio REST + WebSocket Live 全双工语音 |
+| **`openai_compat`** | 兼容 API / 本地 | 系统密钥库（本机 Ollama 免 Key） | 自定义 | 自定义 | `/chat/completions`（兼容 OpenAI / OpenRouter / DeepSeek / Ollama） |
+| **`demo`** | 离线演练 | 无需密钥与网络 | 本地规则 | 本地规则 | 零风险 HUD 与透明批注演练 |
 
-```bash
-# 1. 运行 Phase 0 基准测试（检查 macOS 权限与 AX 提取耗时）
-npm run poc
+---
 
-# 2. 编译 Swift 6 原生伴生 App（Debug / Release）
-npm run build:native:debug
-npm run build:native
+## Quick start
 
-# 3. 运行快脑单元测试 + 安全 Hook 测试 + 插件配置校验
+所有预编译发行包与校验文件均可在 [GitHub Releases](https://github.com/chinacxm/linengdive/releases/latest) 获取（运行前需要 **Node.js >= 22.0.0**）。
+
+### macOS (All-in-one DMG)
+
+1. 从 [Releases](https://github.com/chinacxm/linengdive/releases/latest) 下载 `linengdive-0.5.0-arm64.dmg`，挂载后将 `linengdive.app` 拖入 `/Applications` 并双击启动。
+2. 首次启动会自动弹出 **4 步中英文引导向导**，并在后台拉起本地配置中心 `http://127.0.0.1:38420`。
+3. 在「系统设置 → 隐私与安全性」按需勾选 **辅助功能（Accessibility）**、**屏幕录制（Screen Recording）** 与 **麦克风（Microphone）**，重启一次生效；任意界面按 `Control + Space` 唤起悬浮胶囊 HUD。
+
+### Windows 10 / 11 (Portable ZIP)
+
+```powershell
+# 1. 下载并解压 linengdive-0.5.0-win-x64.zip 后进入目录
+# 2. 双击 linengdive.bat，或在 PowerShell 中运行：
+.\start-linengdive.ps1
+
+# 或先进行环境体检：
+.\start-linengdive.ps1 -Doctor
+```
+
+启动后自动打开本地后台配置中心 `http://127.0.0.1:38420`，无需安装任何第三方依赖。
+
+### Linux X11 / Wayland (Portable Tarball)
+
+```console
+tar -xzf linengdive-0.5.0-linux-x64.tar.gz
+cd linengdive-0.5.0-linux-x64
+
+# 首次安装推荐的桌面自动化与加密库（apt / dnf / pacman 自动识别）
+./install-linux-deps.sh
+
+# 启动守护进程并打开本地后台配置中心
+./linengdive.sh
+```
+
+> Wayland 会话推荐安装 `ydotool`、`wtype` 与 `grim`；X11 会话推荐安装 `xdotool`、`x11-utils` (`xprop`)、`scrot`、`zenity`、`libnotify-bin`、`libsecret-tools` 与 `python3-pyatspi`。
+
+### From source (Developers)
+
+```console
+git clone https://github.com/chinacxm/linengdive.git
+cd linengdive
+
+# 1. 运行全套单元测试（快脑 + 跨平台适配器 + PreToolUse 安全 Hook）与插件校验
 npm test
 npm run check:plugin
 
-# 4. 跨平台一键启动（自动识别 macOS / Windows / Linux 并打开后台 127.0.0.1:38420）
+# 2. （macOS）编译 Swift 6 原生包并运行原生单元测试
+npm run build:native:debug
+npm run test:native
+
+# 3. 启动本地快脑并自动打开 http://127.0.0.1:38420
 npm start
 
-# 5. 生成全平台发行包（macOS DMG / Windows ZIP / Linux tar.gz + SHA256SUMS）
-npm run package:dmg      # macOS: dist/linengdive-0.5.0-arm64.dmg
-npm run package:windows  # Windows: dist/linengdive-0.5.0-win-x64.zip
-npm run package:linux    # Linux: dist/linengdive-0.5.0-linux-x64.tar.gz
-
-# 6. 环境体检与一键接入多宿主 MCP（全平台纯 Node 实现，支持 Antigravity / Claude Code / Codex / Cursor）
-npm run doctor -- --json
-node scripts/cli.mjs connect antigravity --dry-run
-node scripts/cli.mjs connect claude-code --dry-run
+# 4. 生成三端发行安装包（dist/ 下输出 .dmg / .zip / .tar.gz 及 SHA256SUMS）
+npm run package:all      # macOS 上一次生成三端包
+npm run package:windows  # 仅生成 Windows ZIP
+npm run package:linux    # 仅生成 Linux tar.gz
 ```
 
-## 环境变量
+### One-click MCP host integration
 
-- `ANTHROPIC_API_KEY`：BYOK 原生 Anthropic Claude API Key（默认 L1=`claude-haiku-4-5`，L2=`claude-sonnet-4-6`，支持自定义 Base URL 代理）。
-- `GEMINI_API_KEY`：BYOK Google AI Studio API Key（用于 Gemini L1/L2 规划与 Live 全双工语音）。
-- `LINENGDIVE_PROVIDER`：覆盖默认提供方（`anthropic` / `claude_cli` / `codex_cli` / `gemini_cli` / `agy_cli` / `gemini` / `openai_compat` / `demo`）。
-- `LINENGDIVE_SOCKET`：IPC Unix Socket 路径（默认 `/tmp/linengdive.sock`，权限 `0700`）。
-- `LINENGDIVE_DATA_DIR`：本地配置、轨迹与 Skill 存储目录（默认 `~/.linengdive`）。
+将 `linengdive` 无损接入主流 AI 客户端（仅增删 `linengdive` 条目，完整保留您原有的其他 MCP 服务器配置）：
 
-## macOS 系统权限
+```console
+# 环境体检（输出运行时、原生后端、Socket 0700、密钥库、CLI 能力与已连接宿主）
+npm run doctor
+npm run doctor -- --json
 
-首次运行 `linengdive.app` 需在「系统设置 → 隐私与安全性」中按需勾选：
-1. **辅助功能（Accessibility）**：用于 `AXUIElement` 语义树读取、`CGEvent` 键鼠合成与 `CGEventTap` 物理急停。
-2. **屏幕录制（Screen Recording）**：用于 `ScreenCaptureKit` 按需抓帧与敏感窗口排除。
-3. **麦克风（Microphone）**：用于 Live 语音交互。
+# 一键接入（支持 --dry-run 预览即将写入的配置文件与内容）
+node scripts/cli.mjs connect antigravity --dry-run
+node scripts/cli.mjs connect antigravity
+node scripts/cli.mjs connect claude-code
+node scripts/cli.mjs connect codex
+node scripts/cli.mjs connect cursor
+
+# 一键卸载 linengdive 条目
+node scripts/cli.mjs disconnect claude-code
+```
+
+---
+
+## Security & privacy architecture
+
+linengdive 默认遵循 **Fail-Closed（故障关闭）** 与最小暴露原则：
+
+1. **进程与 IPC 隔离**：macOS 原生守护进程通过 `DesktopClaim`（`/tmp/linengdive-<uid>.lock` POSIX `flock`）确保单写者独占操控权；Unix Domain Socket 绑定后强制收紧权限为 `0700`（属主独占）。
+2. **输入安全三道门禁**：
+   * `PreToolUse` Hook（[pre-tool-safety.mjs](./plugin/scripts/pre-tool-safety.mjs)）与本地 `SafetyGuard` 双重拦截删除/发送/发布/支付/凭据类高危动作，弹出原生桌面物理 `Confirm` 确认卡。
+   * `ObservationEnvelope` 围栏复核前台应用 `bundleId`，思考期间切窗自动 `aborted (stale_envelope_app_changed)`。
+   * 点击前执行 `300ms Calm` 指针漂移守卫（位移 ≥ 3px 立即取消并礼让人类操作）；急停自动触发 `releaseHeldInputs()`。
+3. **隐私截屏与密码隔离**：抓屏强制剔除密码管理器（1Password / Keychain / KeePassXC / Bitwarden / Seahorse）与自身 HUD/Overlay；密码框（`AXSecureTextField` / `IsPassword` / `password text`）在底层剥离；可一键切入 `ax_only` 零像素出网模式。
+4. **本地 Web 后台防护**：仅监听 `127.0.0.1`，强制校验 `Host`/`Origin` 白名单、每次启动随机生成 `X-Linengdive-Token` CSRF 头、CSP 响应头与前端严格 HTML 转义。
+5. **防凭据泄露**：API Key 优先写入系统加密凭据库（macOS Keychain / Windows DPAPI / Linux Secret Service），不以明文落盘；`Per-App Notes` 自动拒绝包含 `sk-`、`AIza`、`ghp_`、`Bearer`、私钥块及中英文密码赋值的笔记（返回 HTTP `400`）。
+
+---
+
+## Technical reference
+
+### MCP tools (`plugin/mcp-server/src/server.ts`)
+
+| Tool Name | 可见性 | 功能说明 |
+| :--- | :--- | :--- |
+| `desktop_get_context` | Agent | 获取当前前台应用名、`bundleId`、窗口标题及压缩后的无障碍控件树 |
+| `desktop_execute_goal` | Agent | 在本地快脑内执行多步桌面 UI 目标（`act` / `guide`，支持 `L1 → L2` 视觉自愈） |
+| `desktop_annotate_guide` | Agent | 在屏幕上绘制点击穿透高亮框与步骤徽章（不触发真实点击） |
+| `desktop_list_skills` | Agent | 列出本地已编译的参数化桌面 Skill 流程 |
+| `desktop_replay_skill` | Agent | 按 ID 或名称确定性回放已录制的桌面 Skill |
+| `desktop_get_dashboard` | Agent + UI | 打开交互式 **linengdive Dashboard** MCP App（状态、费用、黑名单、审计轨迹、Skill） |
+| `app_update_privacy` / `app_clear_traces` / `app_replay_skill` | App Only | 仅限 MCP App Dashboard 内部调用的隐私更新、轨迹清空与 Skill 回放工具 |
+
+### Local Admin REST API (`127.0.0.1:38420`)
+
+所有写操作（`POST` / `DELETE`）均要求携带页面注入的随机请求头 `X-Linengdive-Token`：
+
+| Method & Path | 说明 |
+| :--- | :--- |
+| `GET /` & `GET /help` | 双语本地后台配置中心与内置在线使用帮助手册 |
+| `GET /api/state` | 获取守护进程状态、当前 OS 后端、权限体检、已装 CLI 能力、配置、费用、审计轨迹与 Skill |
+| `POST /api/config` | 热更新模型提供方、L1/L2 模型、API Key（写入系统密钥库）、语言、预算上限、隐私模式与黑名单 |
+| `POST /api/test-provider` | 实测当前 Provider（Anthropic / Gemini / CLI / OpenAI 兼容 / Demo）连通性 |
+| `POST /api/run` | 在线运行 `dry-run` / `guide` / `act` 单目标测试 |
+| `POST /api/voice/toggle` | 开关 Live 全双工实时语音（macOS） |
+| `POST /api/notes` & `DELETE /api/notes` | 增删单应用专属记忆 `Per-App Notes`（含密钥正则拦截） |
+| `POST /api/traces/clear` & `POST /api/skills/replay` | 清空审计轨迹 / 确定性回放已编译 Skill |
+
+### Environment variables
+
+| 变量名 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `LINENGDIVE_PROVIDER` | 自动探测 | 指定默认提供方（`anthropic` / `claude_cli` / `agy_cli` / `gemini_cli` / `codex_cli` / `gemini` / `openai_compat` / `demo`） |
+| `ANTHROPIC_API_KEY` | — | 原生 Anthropic Claude API Key（`sk-ant-...`） |
+| `GEMINI_API_KEY` | — | Google AI Studio API Key（Gemini L1/L2 与 Live 语音） |
+| `LINENGDIVE_API_BASE_URL` | — | 自定义 Anthropic 代理 / OpenAI 兼容 / 本地 Ollama 地址 |
+| `LINENGDIVE_ADMIN_PORT` | `38420` | 本地后台配置中心监听端口（仅绑定 `127.0.0.1`） |
+| `LINENGDIVE_DATA_DIR` | `~/.linengdive` | 本地配置、审计轨迹（JSONL）、Per-App Notes 与已录制 Skill 存储目录 |
+| `LINENGDIVE_SOCKET` | macOS/Linux: `/tmp/linengdive.sock`<br>Windows: `\\.\pipe\linengdive` | 本地原生 IPC 通道路径 |
+| `LINENGDIVE_LANG` | `zh` | 初始界面语言（`zh` / `en`） |
+
+---
+
+## Performance benchmarks
+
+在 Apple M4（macOS 27.3，16 GB RAM，Release 构建）上通过 `npm run bench` 实测采集的核心延迟指标（完整跨 App 压测数据见 [BENCHMARKS.md](./BENCHMARKS.md)）：
+
+| 压测项 | 规模 | 实测结果 |
+| :--- | :--- | :--- |
+| **8 款真实应用 `AXUIElement` 语义树提取** | 400 次连续遍历 | 整体 **p50 = `0.28 ms`**，**p95 = `10.94 ms`**（Chrome 50 节点 p50 = `10.07 ms`） |
+| **Unix Domain Socket IPC 往返** | 350 次跨进程调用 | `ping` **p50 = `0.022 ms`**；`context.get` **p50 = `2.375 ms`** |
+| **混合路由 + 安全门禁 + 坐标反算** | 2,000 次连续循环 | 总耗时 **`1.45 ms`**（`1.38M ops/sec`），高危动词拦截率 **`100%`** |
+| **3 步连续多步闭环编排** | 100 轮（300 步） | **p50 = `0.100 ms`**，**p95 = `0.170 ms`**，完成率 **`100%`** |
+| **软件急停锁存延迟** | 10,000 次连续触发 | 均值 **`0.02 μs`**（20 纳秒） |
+
+---
+
+## Project structure
+
+```text
+linengdive/
+├── native/                     # macOS Swift 6 原生伴生层（AX / SCK / CGEvent / HUD / ConfirmCard / IPC / Tests）
+├── brain/
+│   ├── src/
+│   │   ├── adapters/           # WindowsNativeAdapter (UIA+Win32) & LinuxNativeAdapter (X11/Wayland+AT-SPI2)
+│   │   ├── platform-adapter.ts # 跨平台统一适配工厂 (darwin / win32 / linux)
+│   │   ├── engine.ts           # 双脑快脑编排、多步自愈、Envelope 坐标围栏与物理确认闭环
+│   │   ├── provider.ts         # Anthropic Claude API / Gemini / OpenAI-Compat / 常驻流式 CLI 引擎
+│   │   ├── persistent-cli.ts   # NDJSON 常驻流式子进程会话管理器
+│   │   ├── keychain.ts         # 跨平台加密凭据库 (macOS Keychain / Windows DPAPI / Linux Secret Service)
+│   │   ├── admin-server.ts     # 本地安全 Web 后台 (CSRF / Host / Origin / CSP) 与双语前端
+│   │   └── ...                 # router / safety-guard / cost-tracker / app-notes / recorder / trace-store
+│   └── test/                   # 33 项 Node.js 快脑与跨平台自动化单测
+├── plugin/                     # Antigravity Global Plugin 包（MCP Server / SEP-1865 Dashboard / Hooks / Skills）
+├── scripts/                    # CLI (doctor / connect / start)、三端打包脚本与实机压测工具
+├── .github/workflows/ci.yml    # 3-OS CI 矩阵 (ubuntu-latest + windows-latest + macos-15)
+├── HELP.md                     # 完整中英文使用与技术参考手册
+└── BENCHMARKS.md               # Apple M4 实机高强度跨 App 压测报告
+```
+
+---
+
+## Documentation & tutorials
+
+* **完整使用与技术手册**：[HELP.md](./HELP.md)（启动后亦可在浏览器访问 `http://127.0.0.1:38420/help` 实时切换中英文）
+* **实机跨 App 性能压测报告**：[BENCHMARKS.md](./BENCHMARKS.md)
+* **Antigravity Skill 与路由规范**：[plugin/skills/desktop-control/SKILL.md](./plugin/skills/desktop-control/SKILL.md) · [plugin/rules/AGENTS.md](./plugin/rules/AGENTS.md)
+* **发行版本与安装包下载**：[GitHub Releases](https://github.com/chinacxm/linengdive/releases)
+
+---
+
+## Get involved & contributing
+
+欢迎通过 [GitHub Issues](https://github.com/chinacxm/linengdive/issues) 反馈缺陷、提交平台适配需求，或直接提交 Pull Request。
+
+提交 PR 前请在本地执行完整校验确保全绿：
+
+```console
+npm test
+npm run check:plugin
+npm run doctor -- --json
+# macOS 上同步运行 Swift 6 原生测试：
+npm run test:native
+```
+
+所有 PR 均会自动触发 GitHub Actions 三平台 CI 矩阵（`ubuntu-latest`、`windows-latest`、`macos-15`）。
+
+---
+
+## License
+
+This software is licensed under the MIT License (the "License"); you may not use
+this software except in compliance with the License. You may obtain a copy of
+the License in [LICENSE](./LICENSE).
+
+Copyright (c) 2026 chinacxm.
