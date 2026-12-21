@@ -58,13 +58,27 @@ import Testing
 @Test func calmGuardCancelsOnPointerDrift() {
     let controller = InputController()
     controller.recordPhysicalPointForTesting(CGPoint(x: 100, y: 100))
-    // Simulate user moving mouse >= 3px while Calm guard runs
-    DispatchQueue.global().asyncAfter(deadline: .now() + 0.03) {
+
+    // 1. Sub-threshold jitter (<= 2px) should pass without cancelling
+    controller.recordPhysicalPointForTesting(CGPoint(x: 102, y: 100))
+    var smallJitterCancelled = false
+    do {
+        try controller.checkCalmGuard(durationMs: 30, maxDriftPx: 3.0)
+    } catch {
+        smallJitterCancelled = true
+    }
+    #expect(smallJitterCancelled == false)
+    #expect(controller.isAborted() == false)
+
+    // 2. User moving mouse >= 3px while Calm guard runs must cancel deterministically
+    controller.recordPhysicalPointForTesting(CGPoint(x: 100, y: 100))
+    Thread.detachNewThread {
+        usleep(25_000)
         controller.recordPhysicalPointForTesting(CGPoint(x: 104, y: 100))
     }
     var cancelled = false
     do {
-        try controller.checkCalmGuard(durationMs: 120, maxDriftPx: 3.0)
+        try controller.checkCalmGuard(durationMs: 500, maxDriftPx: 3.0)
     } catch {
         cancelled = true
     }

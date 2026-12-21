@@ -93,7 +93,7 @@ public final class InputController: @unchecked Sendable {
         guard durationMs > 0 else { return }
 
         lock.lock()
-        let startPoint = lastPhysicalPoint
+        var startPoint = lastPhysicalPoint
         lock.unlock()
 
         let deadline = CFAbsoluteTimeGetCurrent() + Double(durationMs) / 1000.0
@@ -102,6 +102,9 @@ public final class InputController: @unchecked Sendable {
             lock.lock()
             let cur = lastPhysicalPoint
             lock.unlock()
+            if startPoint == nil, let cp = cur {
+                startPoint = cp
+            }
             if let sp = startPoint, let cp = cur {
                 if hypot(cp.x - sp.x, cp.y - sp.y) >= maxDriftPx {
                     triggerEmergencyStop(reason: "calm_guard_user_moved")
@@ -112,7 +115,7 @@ public final class InputController: @unchecked Sendable {
                     )
                 }
             }
-            usleep(15_000)
+            usleep(10_000)
         }
         try ensureNotAborted()
     }
