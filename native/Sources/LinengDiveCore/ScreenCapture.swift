@@ -11,6 +11,7 @@ public struct CaptureResult: Codable, Sendable {
     public let sourceRect: RectDTO
     public let byteSize: Int
     public let frameHash: String
+    public let hudExcluded: Bool
     public let excludedBundleIds: [String]
 }
 
@@ -55,12 +56,31 @@ public final class ScreenCaptureService: @unchecked Sendable {
             )
         }
 
+        let ownPid = ProcessInfo.processInfo.processIdentifier
+        let ownBundleId = Bundle.main.bundleIdentifier ?? "com.linengdive.app"
+        let effectiveBlacklist = excludedBundleIds.union([ownBundleId])
+
         let excludedApps = content.applications.filter { app in
-            excludedBundleIds.contains(app.bundleIdentifier)
+            effectiveBlacklist.contains(app.bundleIdentifier) || app.processID == ownPid
+        }
+        let ownWindows = content.windows.filter { win in
+            win.owningApplication?.processID == ownPid
         }
         let excludedWindows = content.windows.filter { win in
-            guard let bid = win.owningApplication?.bundleIdentifier else { return false }
-            return excludedBundleIds.contains(bid)
+            let pid = win.owningApplication?.processID ?? -1
+            let bid = win.owningApplication?.bundleIdentifier ?? ""
+            return pid == ownPid || effectiveBlacklist.contains(bid)
+        }
+
+        // Fail-closed own-HUD verification: if our HUD/Overlay windows are on screen, they MUST be in excludedWindows
+        let ownWindowIds = Set(ownWindows.map(\.windowID))
+        let excludedWindowIds = Set(excludedWindows.map(\.windowID))
+        guard ownWindowIds.isSubset(of: excludedWindowIds) else {
+            throw NSError(
+                domain: "LinengDive.ScreenCapture",
+                code: 500,
+                userInfo: [NSLocalizedDescriptionKey: "Fail-closed capture error: could not verify own HUD exclusion"]
+            )
         }
 
         let filter: SCContentFilter
@@ -70,8 +90,11 @@ public final class ScreenCaptureService: @unchecked Sendable {
 
         if activeWindowOnly,
            let win = content.windows.first(where: {
-               $0.isOnScreen && $0.frame.width > 100 && $0.frame.height > 100
-                   && !excludedBundleIds.contains($0.owningApplication?.bundleIdentifier ?? "")
+               let pid = $0.owningApplication?.processID ?? -1
+               let bid = $0.owningApplication?.bundleIdentifier ?? ""
+               return $0.isOnScreen && $0.frame.width > 100 && $0.frame.height > 100
+                   && pid != ownPid
+                   && !effectiveBlacklist.contains(bid)
            }) {
             filter = SCContentFilter(desktopIndependentWindow: win)
             targetWidth = Int(win.frame.width)
@@ -135,6 +158,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
             sourceRect: sourceRect,
             byteSize: jpegData.count,
             frameHash: hash,
+            hudExcluded: true,
             excludedBundleIds: getExcludedBundleIds()
         )
     }

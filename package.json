@@ -1,10 +1,13 @@
 {
   "name": "linengdive",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
-  "description": "Dual-brain real-time desktop control, screen guidance, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
+  "description": "Dual-brain real-time desktop control, screen guidance, Claude/Gemini/Codex/AGY model support, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
   "type": "module",
+  "bin": {
+    "linengdive": "scripts/cli.mjs"
+  },
   "scripts": {
     "build:native": "swift build --package-path native -c release",
     "build:native:debug": "swift build --package-path native",
@@ -14,6 +17,9 @@
     "poc": "swift run --package-path native LinengDiveBench",
     "bench": "node --experimental-strip-types scripts/benchmark.mjs",
     "daemon": "node --experimental-strip-types brain/src/daemon.ts",
+    "doctor": "node scripts/cli.mjs doctor",
+    "connect": "node scripts/cli.mjs connect",
+    "disconnect": "node scripts/cli.mjs disconnect",
     "test:brain": "node --experimental-strip-types --test brain/test/*.test.ts",
     "test:hook": "node --test plugin/scripts/pre-tool-safety.test.mjs",
     "test": "npm run test:brain && npm run test:hook",

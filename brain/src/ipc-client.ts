@@ -161,8 +161,17 @@ export class UnixIPCClient extends EventEmitter implements NativeAdapter {
     await this.call('privacy.set_blacklist', { bundleIds });
   }
 
-  async click(x: number, y: number, button: 'left' | 'right' = 'left', clickCount = 1): Promise<void> {
-    await this.call('input.click', { x, y, button, clickCount });
+  async click(x: number, y: number, button: 'left' | 'right' = 'left', clickCount = 1, calmMs = 300): Promise<void> {
+    await this.call('input.click', { x, y, button, clickCount, calmMs });
+  }
+
+  async requestConfirm(intent: string, reason: string, timeoutSec = 30): Promise<boolean> {
+    const res = await this.call<{ approved?: boolean }>(
+      'confirm.request',
+      { intent, reason, timeoutSec },
+      (timeoutSec + 5) * 1000,
+    );
+    return Boolean(res?.approved);
   }
 
   async typeText(text: string): Promise<void> {

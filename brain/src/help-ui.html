@@ -99,7 +99,7 @@
         <ol>
           <li><strong>双击启动</strong>项目根目录的 <code>linengdive.app</code>，首次启动会自动打开 4 步引导向导并在后台拉起本地配置服务。</li>
           <li><strong>授予系统权限</strong>：在「系统设置 → 隐私与安全性」的「辅助功能」与「屏幕录制」中勾选 <code>linengdive.app</code>，勾选后重启一次生效。</li>
-          <li><strong>选择会员或模型</strong>：在<a href="/">后台配置中心</a>直接选用 <strong>ChatGPT/Codex 会员</strong>、<strong>Gemini 会员</strong>、<strong>Antigravity 会员</strong>或 <strong>Claude 会员</strong>（免填 API Key），点「测试连通性」即可开用。</li>
+          <li><strong>选择会员或模型</strong>：在<a href="/">后台配置中心</a>直接选用 <strong>Claude Pro/Max 会员</strong>、<strong>ChatGPT/Codex 会员</strong>、<strong>Gemini 会员</strong>、<strong>Antigravity 会员</strong>（<code>agy</code> 与 <code>claude</code> 支持 <code>stream-json</code> 常驻零冷启），或配置 <strong>原生 Anthropic Claude API</strong>（<code>claude-haiku-4-5</code> / <code>claude-sonnet-4-6</code> / <code>opus-4-6</code>）与 Google Gemini API。</li>
         </ol>
       </div>
       <div class="card">
@@ -115,13 +115,21 @@
         </table>
       </div>
       <div class="card">
-        <h2>3. 快捷键、实时语音、急停与隐私安全（v0.2.0）</h2>
+        <h2>3. 快捷键、物理确认、急停与隐私安全（v0.4.0）</h2>
         <ul>
-          <li><strong>全局唤起 / 隐藏悬浮胶囊</strong>：任意应用按 <code>Control + Space</code>。</li>
+          <li><strong>全局唤起 / 隐藏悬浮胶囊</strong>：任意应用按 <code>Control + Space</code>（自动避让 MacBook 刘海 <code>safeAreaInsets</code>）。</li>
+          <li><strong>物理确认与防误点</strong>：高危操作弹出原生 <strong>Confirm 确认卡</strong>（仅接受真实物理点击）；每次点击前执行 <strong>300ms Calm 指针静止守卫</strong>；思考期间前台应用切换由 <strong>Envelope 坐标围栏</strong>自动中止。</li>
           <li><strong>Live 实时语音</strong>：点击悬浮胶囊顶部 <strong>麦克风图标</strong> 一键开关（16kHz VAD 采音 / 24kHz 实时播报，支持随时打断）。</li>
-          <li><strong>瞬间急停（10ms 熔断）</strong>：物理晃动鼠标（&gt;15px）、连按两次 <code>Esc</code>，或点击悬浮窗红色 <strong>Stop</strong>（同步中断语音播报）。</li>
-          <li><strong>安全与隐私防线</strong>：API Key 自动存入 <strong>macOS Keychain</strong>；本地后台启用 <code>Host/Origin</code> 白名单与随机 <code>X-Linengdive-Token</code> 防跨站；1Password/钥匙串默认在 <code>ScreenCaptureKit</code> 层物理剔除；密码框（<code>AXSecureTextField</code>）禁读；支持 <code>ax_only</code> 零像素出网模式。</li>
-          <li><strong>中英文切换</strong>：点击右上角按钮、后台页面按钮或菜单栏 <code>LD → 语言 / Language</code> 实时同步所有界面。</li>
+          <li><strong>瞬间急停（10ms 熔断）</strong>：物理晃动鼠标（&gt;15px）、连按两次 <code>Esc</code>，或点击悬浮窗红色 <strong>Stop</strong>（自动释放修饰键并中断语音播报）。</li>
+          <li><strong>安全与隐私防线</strong>：API Key 自动存入 <strong>macOS Keychain</strong>；Unix Socket 收紧为 <code>0700</code> + <code>flock</code> 单写者锁；抓屏自动剔除自身 HUD 与 1Password/钥匙串；Per-App Notes 自动拦截密钥/密码泄露；支持 <code>ax_only</code> 零像素出网。</li>
+          <li><strong>命令行体检与一键接入</strong>：运行 <code>npm run doctor -- --json</code> 诊断环境，或 <code>node scripts/cli.mjs connect &lt;antigravity|claude-code|codex|cursor&gt;</code> 一键写入 MCP 配置。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>4. Claude 大模型接入指南（v0.4.0）</h2>
+        <ul>
+          <li><strong>原生 Anthropic Claude API</strong>：在后台选择 <code>Anthropic Claude API</code>，填入 <code>sk-ant-...</code>（自动写入 macOS Keychain，或配置环境变量 <code>ANTHROPIC_API_KEY</code>）。默认 L1 语义路由使用 <code>claude-haiku-4-5</code>、L2 视觉识图使用 <code>claude-sonnet-4-6</code>，支持任意 <code>claude-*</code> 模型与自定义代理 Base URL。</li>
+          <li><strong>Claude Pro / Max 会员 CLI</strong>：选择 <code>Claude (claude CLI)</code> 直接复用本机已登录的官方 <code>claude</code> CLI，内置 <code>stream-json</code> 常驻进程消除重复冷启动，并自动透传 <code>--model</code> 参数。</li>
         </ul>
       </div>
     </div>
@@ -132,7 +140,7 @@
         <ol>
           <li><strong>Launch</strong> <code>linengdive.app</code> from the repository root. First launch opens the 4-step Welcome Guide and auto-starts the local Admin Console.</li>
           <li><strong>Grant macOS Permissions</strong>: In System Settings → Privacy &amp; Security, enable <code>linengdive.app</code> under <strong>Accessibility</strong> and <strong>Screen Recording</strong>, then relaunch once.</li>
-          <li><strong>Pick Subscription CLI or API Key</strong>: In the <a href="/">Admin Console</a>, pick your logged-in <strong>Codex (ChatGPT)</strong>, <strong>Gemini</strong>, <strong>Antigravity</strong>, or <strong>Claude</strong> CLI (zero API key needed) and click <strong>Test Connection</strong>.</li>
+          <li><strong>Pick Model or Subscription CLI</strong>: In the <a href="/">Admin Console</a>, select <strong>Native Anthropic Claude API</strong> (<code>claude-haiku-4-5</code> / <code>claude-sonnet-4-6</code> / <code>opus-4-6</code>), <strong>Google Gemini API</strong>, or your logged-in <strong>Claude</strong> / <strong>Codex</strong> / <strong>Gemini</strong> / <strong>Antigravity</strong> CLI (warm <code>stream-json</code> sessions for <code>agy</code> &amp; <code>claude</code>) and click <strong>Test Connection</strong>.</li>
         </ol>
       </div>
       <div class="card">
@@ -148,13 +156,21 @@
         </table>
       </div>
       <div class="card">
-        <h2>3. Shortcuts, Live Voice, Kill-Switch &amp; Security (v0.2.0)</h2>
+        <h2>3. Shortcuts, Physical Confirm, Kill-Switch &amp; Security (v0.4.0)</h2>
         <ul>
-          <li><strong>Toggle Floating HUD</strong>: Press <code>Control + Space</code> anywhere.</li>
+          <li><strong>Toggle Floating HUD</strong>: Press <code>Control + Space</code> anywhere (auto-clears MacBook notch via <code>safeAreaInsets</code>).</li>
+          <li><strong>Physical Confirm &amp; Anti-Misclick</strong>: High-risk actions require clicking the native <strong>Confirm card</strong> (synthetic clicks rejected); clicks enforce a <strong>300ms Calm pointer guard</strong>; active-app changes mid-plan trigger the <strong>Envelope Fence</strong> abort.</li>
           <li><strong>Live Voice</strong>: Click the <strong>Mic icon</strong> on the floating HUD to toggle full-duplex voice (16kHz VAD in / 24kHz PCM playback with instant barge-in).</li>
-          <li><strong>Emergency Stop (~10ms)</strong>: Move physical mouse (&gt;15px), press <code>Esc</code> twice, or click <strong>Stop</strong> (also halts voice playback).</li>
-          <li><strong>Security &amp; OS-Level Privacy</strong>: API keys are stored in <strong>macOS Keychain</strong>; local Admin Console enforces <code>Host/Origin</code> checks and per-session <code>X-Linengdive-Token</code> CSRF protection; 1Password/Keychain/Bitwarden are excluded in <code>ScreenCaptureKit</code>; <code>AXSecureTextField</code> values are never read; switch to <code>ax_only</code> for zero pixel uploads.</li>
-          <li><strong>Bilingual Sync</strong>: Switch 中文 / English from this page, the Admin Console, or menu bar <code>LD</code> to sync all surfaces instantly.</li>
+          <li><strong>Emergency Stop (~10ms)</strong>: Move physical mouse (&gt;15px), press <code>Esc</code> twice, or click <strong>Stop</strong> (releases held keys &amp; halts voice playback).</li>
+          <li><strong>Security &amp; OS-Level Privacy</strong>: API keys stay in <strong>macOS Keychain</strong>; Unix socket uses <code>0700</code> permissions + <code>flock</code> single-writer lock; capture excludes own HUD &amp; password managers; Per-App Notes reject secrets; switch to <code>ax_only</code> for zero pixel uploads.</li>
+          <li><strong>CLI Doctor &amp; Host Connect</strong>: Run <code>npm run doctor -- --json</code> or <code>node scripts/cli.mjs connect &lt;antigravity|claude-code|codex|cursor&gt;</code>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>4. Claude Model Setup (v0.4.0)</h2>
+        <ul>
+          <li><strong>Native Anthropic Claude API</strong>: Select <code>Anthropic Claude API</code> in the Admin Console and enter your <code>sk-ant-...</code> key (stored in macOS Keychain, or set <code>ANTHROPIC_API_KEY</code>). Defaults to <code>claude-haiku-4-5</code> (L1 AX) and <code>claude-sonnet-4-6</code> (L2 Vision) with custom proxy Base URL support.</li>
+          <li><strong>Claude Pro / Max CLI</strong>: Select <code>Claude (claude CLI)</code> to reuse your locally logged-in official <code>claude</code> CLI via warm <code>stream-json</code> sessions with automatic <code>--model</code> forwarding.</li>
         </ul>
       </div>
     </div>

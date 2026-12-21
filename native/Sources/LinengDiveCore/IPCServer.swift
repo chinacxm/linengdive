@@ -1,7 +1,49 @@
 import Foundation
 import Darwin
 
-/// Lightweight line-delimited JSON-RPC 2.0 server over a Unix Domain Socket.
+/// DeskDive-inspired single-writer DesktopClaim (flock runtime.lock) preventing multiple daemon instances.
+public final class DesktopClaim: @unchecked Sendable {
+    public let lockPath: String
+    private var fd: Int32 = -1
+
+    public init(lockPath: String = "/tmp/linengdive-\(getuid()).lock") {
+        self.lockPath = lockPath
+    }
+
+    @discardableResult
+    public func acquire() -> Bool {
+        if fd >= 0 { return true }
+        let opened = open(lockPath, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        guard opened >= 0 else { return false }
+        if flock(opened, LOCK_EX | LOCK_NB) != 0 {
+            close(opened)
+            return false
+        }
+        fd = opened
+        let pidText = "\(getpid())\n"
+        ftruncate(fd, 0)
+        pidText.utf8CString.withUnsafeBufferPointer { ptr in
+            if let base = ptr.baseAddress {
+                _ = write(fd, base, max(0, ptr.count - 1))
+            }
+        }
+        return true
+    }
+
+    public func release() {
+        if fd >= 0 {
+            flock(fd, LOCK_UN)
+            close(fd)
+            fd = -1
+        }
+    }
+
+    deinit {
+        release()
+    }
+}
+
+/// Lightweight line-delimited JSON-RPC 2.0 server over a 0700 Unix Domain Socket.
 /// Bridges the native Swift daemon with the TypeScript Fast Brain & Antigravity plugin.
 public final class IPCServer: @unchecked Sendable {
     public let socketPath: String
@@ -46,6 +88,8 @@ public final class IPCServer: @unchecked Sendable {
             close(fd)
             throw NSError(domain: "linengdive.IPC", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "bind() failed"])
         }
+        // P0 Security (v0.4.0): Owner-only Unix domain socket permissions (0700)
+        _ = chmod(socketPath, mode_t(0o700))
 
         guard listen(fd, 8) == 0 else {
             close(fd)

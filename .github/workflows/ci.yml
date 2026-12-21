@@ -18,6 +18,8 @@ jobs:
         run: npm test
       - name: Validate Antigravity plugin manifests
         run: npm run check:plugin
+      - name: Verify CLI doctor --json
+        run: npm run doctor -- --json
 
   macos-native:
     runs-on: macos-15

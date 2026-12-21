@@ -143,9 +143,12 @@ public final class FloatingHUDController {
         }
         let width: CGFloat = 560
         let height: CGFloat = 112
-        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let screen = NSScreen.main
+        let screenFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        // Clear MacBook Pro/Air camera notch via NSScreen.safeAreaInsets
+        let notchInset = screen?.safeAreaInsets.top ?? 0
         let originX = screenFrame.midX - width / 2
-        let originY = screenFrame.maxY - height - 12
+        let originY = screenFrame.maxY - height - max(12, notchInset + 8)
 
         let p = NSPanel(
             contentRect: NSRect(x: originX, y: originY, width: width, height: height),

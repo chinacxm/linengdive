@@ -239,6 +239,7 @@ export function createDaemonController(
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
+      engine.provider.closeSessions();
       ipc.close();
     },
   };

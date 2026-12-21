@@ -186,8 +186,8 @@ private struct OnboardingView: View {
             )
             bullet(
                 lang.t("API Key / 本地模型", "API Key / Local Models"),
-                lang.t("支持 Google Gemini API Key、OpenAI 兼容接口（OpenRouter / DeepSeek / 本地 Ollama）。",
-                       "Supports Gemini API Key, OpenAI-compatible endpoints (OpenRouter / DeepSeek / local Ollama).")
+                lang.t("支持原生 Anthropic Claude API、Google Gemini API、OpenAI 兼容接口（OpenRouter / DeepSeek / 本地 Ollama），密钥存入 macOS Keychain。",
+                       "Supports native Anthropic Claude API, Google Gemini API, and OpenAI-compatible endpoints (OpenRouter / DeepSeek / Ollama) with macOS Keychain storage.")
             )
             bullet(
                 lang.t("Demo 离线演练", "Offline Demo Mode"),

@@ -4,6 +4,7 @@ import type {
   DesktopContext,
   LinengDiveConfig,
   NativeAdapter,
+  ObservationEnvelope,
   SafetyDecision,
   TraceEntry,
 } from './types.ts';
@@ -292,6 +293,13 @@ export class LinengDiveEngine {
     try {
       await this.adapter.resetAbort();
       const context = await this.adapter.getContext();
+      const envelope: ObservationEnvelope = {
+        bundleId: context.bundleId,
+        windowTitle: context.windowTitle,
+        displayWidth: context.displayWidth,
+        displayHeight: context.displayHeight,
+        capturedAt: Date.now(),
+      };
 
       // Step 1: Route to cheapest appropriate tier
       const route = this.router.selectTier({
@@ -417,23 +425,66 @@ export class LinengDiveEngine {
       }
 
       if (safety.decision === 'ask') {
-        this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', safety.reason);
         await this.adapter.updateHUD('confirming', `需确认: ${action.intent}`);
-        return {
-          sessionId,
-          status: 'needs_confirmation',
-          tierUsed: action.tier,
-          summary: safety.reason,
-          pendingAction: action,
-          safety,
-          estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
-          durationMs: Date.now() - start,
-        };
+        if (mode === 'act' && this.adapter.requestConfirm) {
+          const approved = await this.adapter.requestConfirm(action.intent, safety.reason, 30);
+          if (!approved) {
+            this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', `Confirm rejected: ${safety.reason}`);
+            return {
+              sessionId,
+              status: 'blocked',
+              tierUsed: action.tier,
+              summary: `Rejected by native Confirm card: ${safety.reason}`,
+              pendingAction: action,
+              safety,
+              estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+              durationMs: Date.now() - start,
+            };
+          }
+        } else {
+          this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', safety.reason);
+          return {
+            sessionId,
+            status: 'needs_confirmation',
+            tierUsed: action.tier,
+            summary: safety.reason,
+            pendingAction: action,
+            safety,
+            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+            durationMs: Date.now() - start,
+          };
+        }
       }
 
       // Step 4: Execute action or render annotation
       if (this.aborted) {
         return this.abortedResult(sessionId, action.tier, start);
+      }
+
+      // v0.4.0 Envelope Stale-Coordinate Fence: refuse mutating input if frontmost app changed while thinking
+      if (
+        mode === 'act' &&
+        (action.type === 'click' ||
+          action.type === 'double_click' ||
+          action.type === 'right_click' ||
+          action.type === 'type' ||
+          action.type === 'scroll')
+      ) {
+        const freshCtx = await this.adapter.getContext().catch(() => null);
+        if (freshCtx && envelope.bundleId && freshCtx.bundleId && freshCtx.bundleId !== envelope.bundleId) {
+          const fenceMsg = `Aborted (stale_envelope_app_changed): active app changed from ${envelope.bundleId} to ${freshCtx.bundleId}`;
+          this.logTrace(sessionId, freshCtx, action, safety, Date.now() - start, 'aborted', fenceMsg);
+          await this.adapter.updateHUD('stopped', `目标应用已切换 (${envelope.bundleId} → ${freshCtx.bundleId})，已中止防误点`);
+          return {
+            sessionId,
+            status: 'aborted',
+            tierUsed: action.tier,
+            summary: fenceMsg,
+            safety,
+            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+            durationMs: Date.now() - start,
+          };
+        }
       }
 
       if (mode === 'dry-run') {
@@ -475,6 +526,7 @@ export class LinengDiveEngine {
           y,
           action.type === 'right_click' ? 'right' : 'left',
           action.type === 'double_click' ? 2 : 1,
+          300,
         );
       } else if (action.type === 'type' && action.text) {
         await this.adapter.typeText(action.text);

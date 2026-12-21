@@ -3,7 +3,8 @@ import CoreGraphics
 import AppKit
 
 /// Synthesizes OS input events tagged with a Magic Tag and runs a passive CGEventTap
-/// kill-switch that detects physical mouse movement (> threshold) or double-Esc within ~10ms.
+/// kill-switch with DeskDive-inspired 300ms Calm pre-click guard, physical origin tracking,
+/// and held-input release on emergency stop.
 public final class InputController: @unchecked Sendable {
     public static let magicTag: Int64 = 0x4C4E_4449_5645_0001 // "LNDIVE"
 
@@ -11,6 +12,8 @@ public final class InputController: @unchecked Sendable {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var lastPhysicalPoint: CGPoint?
+    private var lastPhysicalEventTime: TimeInterval = 0
+    private var lastPhysicalClickTime: TimeInterval = 0
     private var lastEscTime: TimeInterval = 0
     private var aborted: Bool = false
     private let physicalMoveThreshold: CGFloat = 15.0
@@ -32,14 +35,86 @@ public final class InputController: @unchecked Sendable {
         lock.unlock()
     }
 
+    public func recordPhysicalPointForTesting(_ pt: CGPoint) {
+        lock.lock()
+        lastPhysicalPoint = pt
+        lastPhysicalEventTime = CFAbsoluteTimeGetCurrent()
+        lock.unlock()
+    }
+
+    /// Returns true if a non-synthetic physical mouse click occurred within `windowSec`.
+    /// When the passive event tap is not running (e.g. headless tests without AX), defaults safely.
+    public func hadRecentPhysicalClick(windowSec: TimeInterval = 2.0) -> Bool {
+        lock.lock()
+        let tapRunning = (eventTap != nil)
+        let delta = CFAbsoluteTimeGetCurrent() - lastPhysicalClickTime
+        lock.unlock()
+        if !tapRunning { return true }
+        return delta >= 0 && delta <= windowSec
+    }
+
     public func triggerEmergencyStop(reason: String) {
         lock.lock()
         let already = aborted
         aborted = true
         lock.unlock()
+        releaseHeldInputs()
         if !already {
             onEmergencyStop?(reason)
         }
+    }
+
+    /// Releases potentially held mouse buttons & modifier keys so mid-drag or hotkey aborts never leave inputs stuck.
+    public func releaseHeldInputs() {
+        let loc = CGEvent(source: nil)?.location ?? .zero
+        let upEvents: [(CGEventType, CGMouseButton)] = [(.leftMouseUp, .left), (.rightMouseUp, .right)]
+        for (evType, btn) in upEvents {
+            if let ev = CGEvent(mouseEventSource: nil, mouseType: evType, mouseCursorPosition: loc, mouseButton: btn) {
+                ev.setIntegerValueField(.eventSourceUserData, value: Self.magicTag)
+                ev.post(tap: .cghidEventTap)
+            }
+        }
+        // Clear modifier key-up for Command (55), Shift (56), Option (58), Control (59)
+        let modCodes: [CGKeyCode] = [55, 56, 58, 59]
+        for code in modCodes {
+            if let ev = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) {
+                ev.flags = []
+                ev.setIntegerValueField(.eventSourceUserData, value: Self.magicTag)
+                ev.post(tap: .cghidEventTap)
+            }
+        }
+    }
+
+    /// DeskDive-inspired Calm pre-click guard:
+    /// Observes physical pointer drift for `durationMs` (default 300ms); allows <= 2px jitter
+    /// and cancels cleanly if physical pointer moves >= `maxDriftPx` (default 3px).
+    public func checkCalmGuard(durationMs: Int = 300, maxDriftPx: CGFloat = 3.0) throws {
+        try ensureNotAborted()
+        guard durationMs > 0 else { return }
+
+        lock.lock()
+        let startPoint = lastPhysicalPoint
+        lock.unlock()
+
+        let deadline = CFAbsoluteTimeGetCurrent() + Double(durationMs) / 1000.0
+        while CFAbsoluteTimeGetCurrent() < deadline {
+            try ensureNotAborted()
+            lock.lock()
+            let cur = lastPhysicalPoint
+            lock.unlock()
+            if let sp = startPoint, let cp = cur {
+                if hypot(cp.x - sp.x, cp.y - sp.y) >= maxDriftPx {
+                    triggerEmergencyStop(reason: "calm_guard_user_moved")
+                    throw NSError(
+                        domain: "LinengDive.Input",
+                        code: 499,
+                        userInfo: [NSLocalizedDescriptionKey: "Calm guard cancelled click: user moved pointer >= \(Int(maxDriftPx))px"]
+                    )
+                }
+            }
+            usleep(15_000)
+        }
+        try ensureNotAborted()
     }
 
     /// Starts the passive event tap listener for physical user override.
@@ -50,6 +125,7 @@ public final class InputController: @unchecked Sendable {
 
         let mask: CGEventMask =
             (1 << CGEventType.mouseMoved.rawValue) |
+            (1 << CGEventType.leftMouseDown.rawValue) |
             (1 << CGEventType.leftMouseDragged.rawValue) |
             (1 << CGEventType.keyDown.rawValue)
 
@@ -94,11 +170,21 @@ public final class InputController: @unchecked Sendable {
         let tag = event.getIntegerValueField(.eventSourceUserData)
         if tag == Self.magicTag { return }
 
+        let now = CFAbsoluteTimeGetCurrent()
+        if type == .leftMouseDown {
+            lock.lock()
+            lastPhysicalClickTime = now
+            lastPhysicalEventTime = now
+            lock.unlock()
+            return
+        }
+
         if type == .mouseMoved || type == .leftMouseDragged {
             let pt = event.location
             lock.lock()
             let prev = lastPhysicalPoint
             lastPhysicalPoint = pt
+            lastPhysicalEventTime = now
             lock.unlock()
 
             if let prev {
@@ -111,7 +197,6 @@ public final class InputController: @unchecked Sendable {
         } else if type == .keyDown {
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             if keyCode == 53 { // Escape
-                let now = CFAbsoluteTimeGetCurrent()
                 lock.lock()
                 let delta = now - lastEscTime
                 lastEscTime = now
@@ -123,8 +208,8 @@ public final class InputController: @unchecked Sendable {
         }
     }
 
-    public func click(x: Double, y: Double, button: String = "left", clickCount: Int = 1) throws {
-        try ensureNotAborted()
+    public func click(x: Double, y: Double, button: String = "left", clickCount: Int = 1, calmMs: Int = 300) throws {
+        try checkCalmGuard(durationMs: calmMs)
         let point = CGPoint(x: x, y: y)
         let mouseButton: CGMouseButton = (button == "right") ? .right : .left
         let downType: CGEventType = (button == "right") ? .rightMouseDown : .leftMouseDown
@@ -146,7 +231,6 @@ public final class InputController: @unchecked Sendable {
 
     public func typeText(_ text: String) throws {
         try ensureNotAborted()
-        // Use clipboard paste fallback for non-ASCII / CJK text to guarantee accurate IME-independent input
         if text.unicodeScalars.contains(where: { !$0.isASCII }) {
             let pasteboard = NSPasteboard.general
             let previous = pasteboard.string(forType: .string)
@@ -207,7 +291,7 @@ public final class InputController: @unchecked Sendable {
     private func ensureNotAborted() throws {
         if isAborted() {
             throw NSError(
-                domain: "linengdive.Input",
+                domain: "LinengDive.Input",
                 code: 499,
                 userInfo: [NSLocalizedDescriptionKey: "Emergency stop active"]
             )

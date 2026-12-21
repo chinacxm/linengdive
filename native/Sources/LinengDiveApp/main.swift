@@ -10,7 +10,9 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
     private let audioPipeline = AudioPipeline()
     private let overlay = OverlayWindowController()
     private let hud = FloatingHUDController()
+    private let confirmCard = ConfirmCardController()
     private let onboarding = OnboardingWindowController()
+    private let desktopClaim = DesktopClaim()
     private let ipc = IPCServer(
         socketPath: ProcessInfo.processInfo.environment["LINENGDIVE_SOCKET"] ?? "/tmp/linengdive.sock"
     )
@@ -65,6 +67,9 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
         onboarding.model.onFinish = { [weak self] in
             self?.onboarding.close()
         }
+        confirmCard.verifyPhysicalOrigin = { [weak self] in
+            self?.inputController.hadRecentPhysicalClick(windowSec: 2.0) ?? false
+        }
 
         LanguageStore.shared.onChanged = { [weak self] newLang in
             self?.rebuildMenuBar()
@@ -102,6 +107,7 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
 
         inputController.onEmergencyStop = { [weak self] reason in
             Task { @MainActor in
+                self?.confirmCard.cancelPending()
                 self?.overlay.clear()
                 self?.hud.updateStatus(state: .stopped, text: "已急停 (\(reason))")
                 self?.ipc.broadcastEvent(RPCEvent(
@@ -120,6 +126,7 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
         }
 
         do {
+            _ = desktopClaim.acquire()
             try ipc.start()
             launchBundledBrainIfNeeded()
             let hkHint = hotkeyOk ? "Ctrl+Space" : "菜单栏"
@@ -136,6 +143,7 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
         hotKeyManager?.unregister()
         inputController.stopKillSwitchMonitor()
         ipc.stop()
+        desktopClaim.release()
         if let proc = brainProcess, proc.isRunning {
             proc.terminate()
         }
@@ -306,8 +314,16 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
                 let y = req.params?["y"]?.doubleValue ?? 0
                 let btn = req.params?["button"]?.stringValue ?? "left"
                 let count = req.params?["clickCount"]?.intValue ?? 1
-                try inputController.click(x: x, y: y, button: btn, clickCount: count)
+                let calmMs = req.params?["calmMs"]?.intValue ?? 300
+                try inputController.click(x: x, y: y, button: btn, clickCount: count, calmMs: calmMs)
                 return RPCResponse(id: req.id, result: .object(["ok": .bool(true)]))
+
+            case "confirm.request":
+                let intent = req.params?["intent"]?.stringValue ?? "Confirm desktop action"
+                let reason = req.params?["reason"]?.stringValue ?? ""
+                let timeoutSec = req.params?["timeoutSec"]?.intValue ?? 30
+                let approved = await confirmCard.requestConfirmation(intent: intent, reason: reason, timeoutSec: timeoutSec)
+                return RPCResponse(id: req.id, result: .object(["approved": .bool(approved)]))
 
             case "input.type":
                 let text = req.params?["text"]?.stringValue ?? ""

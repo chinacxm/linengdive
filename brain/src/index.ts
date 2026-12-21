@@ -6,6 +6,7 @@ export * from './cost-tracker.ts';
 export * from './frame-diff.ts';
 export * from './router.ts';
 export * from './gemini-client.ts';
+export * from './persistent-cli.ts';
 export * from './provider.ts';
 export * from './app-notes.ts';
 export * from './admin-server.ts';

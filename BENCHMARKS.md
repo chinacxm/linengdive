@@ -65,11 +65,12 @@
 | **Codex CLI (`codex exec -o`)** | **`28.9 s`** | 成功生成 `{"ok":true}`（已通过 `-o` 捕获末条消息并规避用户 Stop hook 退出码干扰） | 适合免 API 费的**高难度复杂推理 / 演练规划** |
 | **Gemini CLI (`gemini --skip-trust -p`)** | `> 25 s`（冷启动偏慢） | 受本机插件/认证冷启动耗时影响 | 建议需要低延迟时切为 **Gemini API Key 直连**或 **本地 Ollama** |
 
-### 结论与性能最佳实践
+### 结论与性能最佳实践（含 v0.4.0 架构优化）
 
 1. **本地底座零瓶颈**：AX 语义树提取（`~10 ms`）、Unix Socket IPC（`0.02 ms`）、多步编排与安全校验（`0.10 ms`）加总仅 **~10–15 ms**，远低于人类视觉感知阈值（100 ms）。
-2. **追求极速丝滑点击**：优先使用 **L1 本地精确匹配（~2.5 ms，0 Token）**、**已录制 Skill 确定性回放**、或 **BYOK 直连 Gemini Flash / 本地 Ollama REST**（避开 CLI 子进程冷启动）。
-3. **追求零额外 API 费用**：在后台切为 **`agy_cli` / `codex_cli` 会员模式**，适合做 Dry-Run 演练、屏幕教学与复杂工程任务转交。
+2. **v0.4.0 消除 CLI 重复冷启动**：针对上表 `18–29 s` 一次性子进程冷启动瓶颈，`v0.4.0` 为 `agy_cli` 与 `claude_cli` 引入 **`PersistentCLISession` 常驻 NDJSON 流式会话**（3 轮连续规划仅 spawn 1 次子进程），同时新增 **原生 Anthropic Claude Messages API**（`claude-haiku-4-5` / `claude-sonnet-4-6`）与自定义代理直连。
+3. **追求极速丝滑点击**：优先使用 **L1 本地精确匹配（~2.5 ms，0 Token）**、**已录制 Skill 确定性回放**、或 **BYOK 直连 Anthropic Claude Haiku 4.5 / Gemini Flash / 本地 Ollama REST**。
+4. **追求零额外 API 费用**：在后台切为 **`agy_cli` / `claude_cli` / `codex_cli` 会员模式**，适合做 Dry-Run 演练、屏幕教学与复杂工程任务转交。
 
 ---
 

@@ -11,7 +11,21 @@ import type {
   ModelProviderKind,
 } from './types.ts';
 import { GeminiClient, type ModelPlanResult } from './gemini-client.ts';
+import { PersistentCLISession } from './persistent-cli.ts';
 import { flattenAXNodes } from './router.ts';
+
+export const DEFAULT_CLAUDE_L1_MODEL = 'claude-haiku-4-5';
+export const DEFAULT_CLAUDE_L2_MODEL = 'claude-sonnet-4-6';
+export const ANTHROPIC_API_VERSION = '2023-06-01';
+
+export function resolveClaudeModel(configured: string | undefined, fallback: string): string {
+  const trimmed = configured?.trim();
+  if (!trimmed) return fallback;
+  if (/^(claude-|haiku$|sonnet$|opus$)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return fallback;
+}
 
 function runProcessClosedStdin(
   binary: string,
@@ -54,11 +68,24 @@ function runProcessClosedStdin(
   });
 }
 
-const CLI_PROVIDERS: Array<{ id: CLIAccountStatus['id']; label: string; binary: string }> = [
-  { id: 'codex_cli', label: 'ChatGPT / Codex 会员 (codex CLI)', binary: 'codex' },
-  { id: 'gemini_cli', label: 'Google Gemini 会员 (gemini CLI)', binary: 'gemini' },
-  { id: 'agy_cli', label: 'Antigravity 会员 (agy CLI)', binary: 'agy' },
-  { id: 'claude_cli', label: 'Claude 会员 (claude CLI)', binary: 'claude' },
+const CLI_PROVIDERS: Array<{
+  id: CLIAccountStatus['id'];
+  label: string;
+  binary: string;
+  acpBinary?: string;
+  builtInAcp?: boolean;
+  streamingCapable?: boolean;
+}> = [
+  { id: 'codex_cli', label: 'ChatGPT / Codex 会员 (codex CLI)', binary: 'codex', acpBinary: 'codex-acp' },
+  { id: 'gemini_cli', label: 'Google Gemini 会员 (gemini CLI)', binary: 'gemini', builtInAcp: true },
+  { id: 'agy_cli', label: 'Antigravity 会员 (agy CLI)', binary: 'agy', streamingCapable: true },
+  {
+    id: 'claude_cli',
+    label: 'Claude 会员 (claude CLI)',
+    binary: 'claude',
+    acpBinary: 'claude-agent-acp',
+    streamingCapable: true,
+  },
 ];
 
 export function isSubscriptionProvider(kind: ModelProviderKind): boolean {
@@ -93,12 +120,17 @@ export function resolveBinaryPath(binary: string): string | undefined {
 export function detectInstalledCLIs(): CLIAccountStatus[] {
   return CLI_PROVIDERS.map((item) => {
     const found = resolveBinaryPath(item.binary);
+    const acpSupported = Boolean(
+      (item.builtInAcp && found) || (item.acpBinary && resolveBinaryPath(item.acpBinary)),
+    );
     return {
       id: item.id,
       label: item.label,
       binary: item.binary,
       installed: Boolean(found),
       path: found,
+      streamingSupported: Boolean(found && item.streamingCapable),
+      acpSupported,
     };
   });
 }
@@ -119,18 +151,39 @@ function extractFirstJsonObject(raw: string): Record<string, unknown> {
 
 /**
  * Multi-provider model planner supporting:
- * - Subscription CLI modes (zero extra API cost, uses user's own logged-in official CLI):
+ * - Subscription CLI modes (zero extra API cost, uses user's own logged-in official CLI;
+ *   persistent streaming NDJSON for `agy_cli` and `claude_cli` to avoid cold-start latency):
  *   'codex_cli' (ChatGPT/Codex), 'gemini_cli' (Gemini), 'agy_cli' (Antigravity), 'claude_cli' (Claude)
- * - BYOK API Key modes: 'gemini' (Google AI Studio), 'openai_compat' (OpenAI / OpenRouter / Ollama)
+ * - BYOK Native API Key modes:
+ *   'anthropic' (Native Anthropic Messages API: Claude Haiku 4.5 / Sonnet 4.6 / Opus 4.6),
+ *   'gemini' (Google AI Studio),
+ *   'openai_compat' (OpenAI / OpenRouter / DeepSeek / Ollama)
  * - Zero-key offline mode: 'demo'
  */
 export class UnifiedModelProvider {
   private readonly config: LinengDiveConfig;
   private readonly gemini: GeminiClient;
+  private readonly persistentSessions = new Map<string, PersistentCLISession>();
 
   constructor(config: LinengDiveConfig) {
     this.config = config;
     this.gemini = new GeminiClient(config);
+  }
+
+  closeSessions(): void {
+    for (const session of this.persistentSessions.values()) {
+      session.close();
+    }
+    this.persistentSessions.clear();
+  }
+
+  private resolveAnthropicApiKey(): string {
+    return (
+      this.config.anthropicApiKey?.trim() ||
+      this.config.geminiApiKey?.trim() ||
+      process.env.ANTHROPIC_API_KEY?.trim() ||
+      ''
+    );
   }
 
   isConfigured(): boolean {
@@ -138,6 +191,9 @@ export class UnifiedModelProvider {
     if (isSubscriptionProvider(this.config.provider)) {
       const entry = CLI_PROVIDERS.find((c) => c.id === this.config.provider);
       return Boolean(entry && resolveBinaryPath(entry.binary));
+    }
+    if (this.config.provider === 'anthropic') {
+      return Boolean(this.resolveAnthropicApiKey());
     }
     if (this.config.provider === 'openai_compat') {
       if (this.config.apiBaseUrl?.includes('127.0.0.1') || this.config.apiBaseUrl?.includes('localhost')) {
@@ -169,6 +225,41 @@ export class UnifiedModelProvider {
         return { ok: false, detail: `${entry.label} 调用失败: ${err instanceof Error ? err.message : String(err)}` };
       }
     }
+    if (this.config.provider === 'anthropic') {
+      const apiKey = this.resolveAnthropicApiKey();
+      if (!apiKey) {
+        return { ok: false, detail: 'Anthropic Claude API 未配置 API Key（请填写 sk-ant-... 或设置 ANTHROPIC_API_KEY）。' };
+      }
+      const baseUrl = (this.config.apiBaseUrl || 'https://api.anthropic.com').replace(/\/$/, '');
+      const model = resolveClaudeModel(this.config.l1Model, DEFAULT_CLAUDE_L1_MODEL);
+      try {
+        const resp = await fetch(`${baseUrl}/v1/messages`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': ANTHROPIC_API_VERSION,
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 32,
+            messages: [{ role: 'user', content: 'Reply with ONLY: {"ok":true}' }],
+          }),
+        });
+        if (!resp.ok) {
+          const errText = await resp.text();
+          return { ok: false, detail: `Anthropic API HTTP ${resp.status}: ${errText.slice(0, 180)}` };
+        }
+        const data = (await resp.json()) as { content?: Array<{ type?: string; text?: string }> };
+        const text = (data.content ?? [])
+          .filter((b) => b.type === 'text' && typeof b.text === 'string')
+          .map((b) => b.text)
+          .join('');
+        return { ok: true, detail: `Anthropic Claude API 连通成功 (${model}) · 返回: ${text.slice(0, 80)}` };
+      } catch (err) {
+        return { ok: false, detail: `Anthropic API 连接失败: ${err instanceof Error ? err.message : String(err)}` };
+      }
+    }
     if (!this.isConfigured()) {
       return { ok: false, detail: '当前 API Key 模式未配置密钥。' };
     }
@@ -190,6 +281,9 @@ export class UnifiedModelProvider {
       : goal;
     if (isSubscriptionProvider(this.config.provider)) {
       return this.planViaSubscriptionCLI(goalWithHistory, appName, nodes, appNotes);
+    }
+    if (this.config.provider === 'anthropic') {
+      return this.callAnthropicAX(goalWithHistory, appName, nodes, appNotes);
     }
     if (this.config.provider === 'openai_compat') {
       return this.callOpenAICompatAX(goalWithHistory, appName, nodes, appNotes);
@@ -216,6 +310,9 @@ export class UnifiedModelProvider {
     if (isSubscriptionProvider(this.config.provider)) {
       return this.planVisualViaSubscriptionCLI(goalWithHistory, appName, frame, appNotes);
     }
+    if (this.config.provider === 'anthropic') {
+      return this.callAnthropicVisual(goalWithHistory, appName, frame, appNotes);
+    }
     if (this.config.provider === 'openai_compat') {
       return this.callOpenAICompatVisual(goalWithHistory, appName, frame, appNotes);
     }
@@ -223,6 +320,122 @@ export class UnifiedModelProvider {
       ? `${goalWithHistory}\n[Per-app notes for ${appName}: ${appNotes.join(' | ')}]`
       : goalWithHistory;
     return this.gemini.planFromScreenshot(enrichedGoal, appName, frame);
+  }
+
+  private async callAnthropicAX(
+    goal: string,
+    appName: string,
+    nodes: AXNode[],
+    appNotes: string[],
+  ): Promise<ModelPlanResult> {
+    const model = resolveClaudeModel(this.config.l1Model, DEFAULT_CLAUDE_L1_MODEL);
+    const compact = flattenAXNodes(nodes, 100).map((n) => ({
+      id: n.id,
+      role: n.role,
+      title: n.title,
+      cx: Math.round(n.frame.x + n.frame.width / 2),
+      cy: Math.round(n.frame.y + n.frame.height / 2),
+    }));
+    const prompt = [
+      `Active app: ${appName}.`,
+      appNotes.length ? `Per-app notes: ${appNotes.join(' | ')}` : '',
+      `Goal: ${goal}`,
+      `Return ONLY a single raw JSON object (no markdown fences):`,
+      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetNodeId":"ax_x","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.85}`,
+      `Nodes: ${JSON.stringify(compact)}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return this.postAnthropicMessages(model, prompt, 'L1_AX_SEMANTIC');
+  }
+
+  private async callAnthropicVisual(
+    goal: string,
+    appName: string,
+    frame: CaptureFrame,
+    appNotes: string[],
+  ): Promise<ModelPlanResult> {
+    const model = resolveClaudeModel(this.config.l2Model, DEFAULT_CLAUDE_L2_MODEL);
+    const text = [
+      `Active app: ${appName}. Screenshot resolution: ${frame.width}x${frame.height}.`,
+      appNotes.length ? `Per-app notes: ${appNotes.join(' | ')}` : '',
+      `Goal: ${goal}`,
+      `Return ONLY a single raw JSON object (no markdown fences):`,
+      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.85}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const content = [
+      {
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: 'image/jpeg',
+          data: frame.jpegBase64,
+        },
+      },
+      { type: 'text', text },
+    ];
+    return this.postAnthropicMessages(model, content, 'L2_VISUAL_CU');
+  }
+
+  private async postAnthropicMessages(
+    model: string,
+    userContent: string | Array<Record<string, unknown>>,
+    tier: 'L1_AX_SEMANTIC' | 'L2_VISUAL_CU',
+  ): Promise<ModelPlanResult> {
+    const apiKey = this.resolveAnthropicApiKey();
+    if (!apiKey) {
+      throw new Error('Anthropic API key missing (set ANTHROPIC_API_KEY or configure in Admin Console)');
+    }
+    const baseUrl = (this.config.apiBaseUrl || 'https://api.anthropic.com').replace(/\/$/, '');
+    const resp = await fetch(`${baseUrl}/v1/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': ANTHROPIC_API_VERSION,
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 512,
+        temperature: 0.1,
+        system: 'You are linengdive desktop grounding planner. Output ONLY one raw JSON object with no markdown fences.',
+        messages: [{ role: 'user', content: userContent }],
+      }),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error(`Anthropic API ${resp.status}: ${errText.slice(0, 300)}`);
+    }
+
+    const data = (await resp.json()) as {
+      content?: Array<{ type?: string; text?: string }>;
+      usage?: { input_tokens?: number; output_tokens?: number };
+    };
+    const raw = (data.content ?? [])
+      .filter((block) => block.type === 'text' && typeof block.text === 'string')
+      .map((block) => block.text)
+      .join('\n');
+    const parsed = extractFirstJsonObject(raw) as Partial<DesktopAction>;
+    return {
+      action: {
+        type: parsed.type ?? 'done',
+        tier,
+        x: parsed.x,
+        y: parsed.y,
+        text: parsed.text,
+        targetNodeId: parsed.targetNodeId,
+        targetLabel: parsed.targetLabel,
+        intent: parsed.intent ?? `Planned by Anthropic Claude (${model})`,
+        confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.82,
+      },
+      inputTokens: data.usage?.input_tokens ?? 0,
+      outputTokens: data.usage?.output_tokens ?? 0,
+    };
   }
 
   private async planViaSubscriptionCLI(
@@ -307,6 +520,24 @@ export class UnifiedModelProvider {
     }
   }
 
+  private getOrCreatePersistentSession(
+    key: string,
+    binary: string,
+    args: string[],
+    env: NodeJS.ProcessEnv,
+  ): PersistentCLISession {
+    const existing = this.persistentSessions.get(key);
+    if (existing) return existing;
+    const session = new PersistentCLISession({
+      binary,
+      args,
+      env,
+      cwd: os.tmpdir(),
+    });
+    this.persistentSessions.set(key, session);
+    return session;
+  }
+
   private async invokeSubscriptionCLI(
     kind: ModelProviderKind,
     prompt: string,
@@ -319,6 +550,35 @@ export class UnifiedModelProvider {
       GEMINI_CLI_TRUST_WORKSPACE: 'true',
       PATH: `${path.join(home, '.local', 'bin')}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${process.env.PATH ?? ''}`,
     };
+
+    // v0.4.0 Persistent streaming NDJSON engine for `agy_cli` and `claude_cli` (eliminates cold-start latency)
+    if (!imagePath && (kind === 'agy_cli' || kind === 'claude_cli')) {
+      const binary = resolveBinaryPath(kind === 'agy_cli' ? 'agy' : 'claude') || (kind === 'agy_cli' ? 'agy' : 'claude');
+      const claudeModel = kind === 'claude_cli' ? resolveClaudeModel(this.config.l1Model, '') : '';
+      const streamArgs =
+        kind === 'agy_cli'
+          ? ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--disable-slash-commands']
+          : [
+              '--print',
+              '--verbose',
+              '--input-format',
+              'stream-json',
+              '--output-format',
+              'stream-json',
+              '--no-session-persistence',
+              ...(claudeModel ? ['--model', claudeModel] : []),
+            ];
+      const sessionKey = `${kind}:${claudeModel || 'default'}`;
+      try {
+        const session = this.getOrCreatePersistentSession(sessionKey, binary, streamArgs, env);
+        const streamed = await session.sendTurn(prompt, timeoutMs);
+        if (streamed) return streamed;
+      } catch {
+        // Gracefully tear down broken stream and fall back to one-shot CLI invocation
+        this.persistentSessions.get(sessionKey)?.close();
+        this.persistentSessions.delete(sessionKey);
+      }
+    }
 
     let binary = '';
     let args: string[] = [];
@@ -336,7 +596,7 @@ export class UnifiedModelProvider {
     } else if (kind === 'gemini_cli') {
       binary = resolveBinaryPath('gemini') || 'gemini';
       args = ['--skip-trust', '-p', prompt];
-      if (this.config.l1Model && !this.config.l1Model.startsWith('gpt')) {
+      if (this.config.l1Model && !this.config.l1Model.startsWith('gpt') && !this.config.l1Model.startsWith('claude')) {
         args.unshift('-m', this.config.l1Model);
       }
     } else if (kind === 'agy_cli') {
@@ -344,7 +604,8 @@ export class UnifiedModelProvider {
       args = ['-p', prompt];
     } else if (kind === 'claude_cli') {
       binary = resolveBinaryPath('claude') || 'claude';
-      args = ['-p', prompt];
+      const claudeModel = resolveClaudeModel(imagePath ? this.config.l2Model : this.config.l1Model, '');
+      args = ['--no-session-persistence', ...(claudeModel ? ['--model', claudeModel] : []), '-p', prompt];
     } else {
       throw new Error(`Not a subscription CLI provider: ${kind}`);
     }

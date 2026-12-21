@@ -11,9 +11,14 @@ export const DEFAULT_CONFIG: LinengDiveConfig = {
   language: (process.env.LINENGDIVE_LANG === 'en' ? 'en' : 'zh'),
   provider:
     (process.env.LINENGDIVE_PROVIDER as LinengDiveConfig['provider']) ||
-    (process.env.GEMINI_API_KEY ? 'gemini' : 'gemini_cli'),
+    (process.env.GEMINI_API_KEY
+      ? 'gemini'
+      : process.env.ANTHROPIC_API_KEY
+        ? 'anthropic'
+        : 'gemini_cli'),
   apiBaseUrl: process.env.LINENGDIVE_API_BASE_URL || '',
   geminiApiKey: process.env.GEMINI_API_KEY,
+  anthropicApiKey: process.env.ANTHROPIC_API_KEY,
   l1Model: 'gemini-3.5-flash-lite',
   l2Model: 'gemini-3.6-flash',
   liveModel: 'gemini-2.5-flash-native-audio-preview',
@@ -45,6 +50,8 @@ export function loadConfig(overrides: Partial<LinengDiveConfig> = {}): LinengDiv
   } catch {
     fileConfig = {};
   }
+  const resolvedProvider = overrides.provider ?? fileConfig.provider ?? DEFAULT_CONFIG.provider;
+  const keychainKey = readApiKeyFromKeychain();
   return {
     ...DEFAULT_CONFIG,
     ...fileConfig,
@@ -52,8 +59,13 @@ export function loadConfig(overrides: Partial<LinengDiveConfig> = {}): LinengDiv
     geminiApiKey:
       overrides.geminiApiKey ??
       process.env.GEMINI_API_KEY ??
-      readApiKeyFromKeychain() ??
+      keychainKey ??
       fileConfig.geminiApiKey,
+    anthropicApiKey:
+      overrides.anthropicApiKey ??
+      process.env.ANTHROPIC_API_KEY ??
+      (resolvedProvider === 'anthropic' ? (overrides.geminiApiKey ?? keychainKey) : undefined) ??
+      fileConfig.anthropicApiKey,
   };
 }
 
@@ -61,10 +73,19 @@ export function saveConfig(config: LinengDiveConfig): void {
   fs.mkdirSync(config.dataDir, { recursive: true });
   const persisted = { ...config };
   // Store API key in macOS Keychain instead of plaintext config.json whenever possible
-  if (persisted.geminiApiKey) {
-    const storedInKeychain = writeApiKeyToKeychain(persisted.geminiApiKey);
-    if (storedInKeychain || (process.env.GEMINI_API_KEY && persisted.geminiApiKey === process.env.GEMINI_API_KEY)) {
+  const activeKey =
+    persisted.provider === 'anthropic'
+      ? (persisted.anthropicApiKey || persisted.geminiApiKey)
+      : (persisted.geminiApiKey || persisted.anthropicApiKey);
+  if (activeKey) {
+    const storedInKeychain = writeApiKeyToKeychain(activeKey);
+    if (
+      storedInKeychain ||
+      (process.env.GEMINI_API_KEY && persisted.geminiApiKey === process.env.GEMINI_API_KEY) ||
+      (process.env.ANTHROPIC_API_KEY && persisted.anthropicApiKey === process.env.ANTHROPIC_API_KEY)
+    ) {
       delete persisted.geminiApiKey;
+      delete persisted.anthropicApiKey;
     }
   }
   fs.writeFileSync(

@@ -14,6 +14,7 @@ const VALID_PROVIDERS: Set<ModelProviderKind> = new Set([
   'gemini_cli',
   'agy_cli',
   'claude_cli',
+  'anthropic',
   'gemini',
   'openai_compat',
   'demo',
@@ -95,7 +96,7 @@ export async function startAdminServer(
         language: engine.config.language ?? 'zh',
         provider: engine.config.provider,
         apiBaseUrl: engine.config.apiBaseUrl ?? '',
-        hasApiKey: Boolean(engine.config.geminiApiKey?.trim()),
+        hasApiKey: Boolean(engine.config.geminiApiKey?.trim() || engine.config.anthropicApiKey?.trim()),
         l1Model: engine.config.l1Model,
         l2Model: engine.config.l2Model,
         liveModel: engine.config.liveModel,
@@ -174,7 +175,14 @@ export async function startAdminServer(
         }
         if (typeof body.apiBaseUrl === 'string') engine.config.apiBaseUrl = body.apiBaseUrl;
         if (typeof body.geminiApiKey === 'string' && body.geminiApiKey.trim()) {
-          engine.config.geminiApiKey = body.geminiApiKey.trim();
+          const trimmedKey = body.geminiApiKey.trim();
+          engine.config.geminiApiKey = trimmedKey;
+          if (engine.config.provider === 'anthropic') {
+            engine.config.anthropicApiKey = trimmedKey;
+          }
+        }
+        if (typeof body.anthropicApiKey === 'string' && body.anthropicApiKey.trim()) {
+          engine.config.anthropicApiKey = body.anthropicApiKey.trim();
         }
         if (typeof body.l1Model === 'string' && body.l1Model.trim()) engine.config.l1Model = body.l1Model.trim();
         if (typeof body.l2Model === 'string' && body.l2Model.trim()) engine.config.l2Model = body.l2Model.trim();
@@ -220,8 +228,12 @@ export async function startAdminServer(
 
       if (method === 'POST' && url === '/api/notes') {
         const body = await readJsonBody(req);
-        engine.appNotes.addNote(String(body.appKey ?? ''), String(body.note ?? ''));
-        sendJson(res, 200, { appNotes: engine.appNotes.listAll() });
+        try {
+          engine.appNotes.addNote(String(body.appKey ?? ''), String(body.note ?? ''));
+          sendJson(res, 200, { appNotes: engine.appNotes.listAll() });
+        } catch (err) {
+          sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        }
         return;
       }
 

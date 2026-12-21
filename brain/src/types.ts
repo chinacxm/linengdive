@@ -143,6 +143,7 @@ export type ModelProviderKind =
   | 'gemini_cli'
   | 'agy_cli'
   | 'claude_cli'
+  | 'anthropic'
   | 'gemini'
   | 'openai_compat'
   | 'demo';
@@ -153,6 +154,8 @@ export interface CLIAccountStatus {
   binary: string;
   installed: boolean;
   path?: string;
+  streamingSupported?: boolean;
+  acpSupported?: boolean;
 }
 
 export interface PermissionStatus {
@@ -171,6 +174,7 @@ export interface LinengDiveConfig {
   provider: ModelProviderKind;
   apiBaseUrl?: string;
   geminiApiKey?: string;
+  anthropicApiKey?: string;
   l1Model: string;
   l2Model: string;
   liveModel: string;
@@ -183,13 +187,22 @@ export interface LinengDiveConfig {
   knownCanvasApps: string[];
 }
 
+export interface ObservationEnvelope {
+  bundleId: string;
+  windowTitle: string;
+  displayWidth: number;
+  displayHeight: number;
+  capturedAt: number;
+}
+
 export interface NativeAdapter {
   ping(): Promise<boolean>;
   getPermissions?(): Promise<PermissionStatus>;
   getContext(): Promise<DesktopContext>;
   captureFrame(opts?: { maxDimension?: number; activeWindowOnly?: boolean }): Promise<CaptureFrame>;
   setBlacklist(bundleIds: string[]): Promise<void>;
-  click(x: number, y: number, button?: 'left' | 'right', clickCount?: number): Promise<void>;
+  click(x: number, y: number, button?: 'left' | 'right', clickCount?: number, calmMs?: number): Promise<void>;
+  requestConfirm?(intent: string, reason: string, timeoutSec?: number): Promise<boolean>;
   typeText(text: string): Promise<void>;
   scroll(deltaY: number, deltaX?: number): Promise<void>;
   drawOverlay(annotation: OverlayAnnotation): Promise<void>;

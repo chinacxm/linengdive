@@ -42,3 +42,32 @@ import Testing
     #expect(store.t("演练", "Dry-Run") == "Dry-Run")
     store.set(.zh)
 }
+
+@Test func desktopClaimSingleWriterLock() {
+    let lockPath = "/tmp/linengdive-test-\(UUID().uuidString).lock"
+    let first = DesktopClaim(lockPath: lockPath)
+    let second = DesktopClaim(lockPath: lockPath)
+    #expect(first.acquire() == true)
+    #expect(second.acquire() == false)
+    first.release()
+    #expect(second.acquire() == true)
+    second.release()
+    try? FileManager.default.removeItem(atPath: lockPath)
+}
+
+@Test func calmGuardCancelsOnPointerDrift() {
+    let controller = InputController()
+    controller.recordPhysicalPointForTesting(CGPoint(x: 100, y: 100))
+    // Simulate user moving mouse >= 3px while Calm guard runs
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.03) {
+        controller.recordPhysicalPointForTesting(CGPoint(x: 104, y: 100))
+    }
+    var cancelled = false
+    do {
+        try controller.checkCalmGuard(durationMs: 120, maxDriftPx: 3.0)
+    } catch {
+        cancelled = true
+    }
+    #expect(cancelled == true)
+    #expect(controller.isAborted() == true)
+}

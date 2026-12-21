@@ -1,6 +1,6 @@
 # linengdive 使用帮助手册
 
-**linengdive** 是一款面向 macOS 与 Google Antigravity 的双脑混合桌面实时操控软件：对标 ChatGPT Skydive 与 Freefall，支持 **Codex / Gemini / Antigravity / Claude 会员免 Key 直连**、透明屏幕教学标注、安全演练（Dry-Run）、硬件级急停与系统级隐私屏蔽。
+**linengdive v0.4.0** 是一款面向 macOS 与 Google Antigravity 的双脑混合桌面实时操控软件：对标 ChatGPT Skydive、Freefall 与 DeskDive，支持 **原生 Anthropic Claude API（Haiku 4.5 / Sonnet 4.6 / Opus 4.6）**、**Codex / Gemini / Antigravity / Claude 会员 CLI（`agy`/`claude` 支持 `stream-json` 常驻零冷启）**、原生浮动 Confirm 确认卡、300ms Calm 点击前防手抖守卫、Observation Envelope 防错点围栏、硬件级急停与系统级隐私屏蔽。
 
 ---
 
@@ -14,8 +14,9 @@
    - **屏幕录制（Screen Recording）**：自绘应用 L2 视觉定位与 `ScreenCaptureKit` 敏感应用物理排除。
    - **麦克风（Microphone）**：Live 实时语音对话（静默时不推流）。
 3. **选择会员或模型模式**：点击悬浮窗齿轮图标或菜单栏 `LD → 打开后台配置页面…`：
-   - **会员直连（推荐，免 API Key）**：直接选择本机已登录的 **ChatGPT / Codex 会员**、**Google Gemini 会员**、**Antigravity 会员** 或 **Claude 会员**，点击「测试连通性」验证。
-   - **API Key / 本地模型**：可填入 Google AI Studio Key、OpenAI/OpenRouter/DeepSeek 或本地 Ollama 地址（`http://127.0.0.1:11434/v1`）。
+   - **会员直连（推荐，免 API Key）**：直接选择本机已登录的 **ChatGPT / Codex 会员**、**Google Gemini 会员（ACP）**、**Antigravity 会员（`stream-json` 常驻）** 或 **Claude Pro / Max 会员（`claude` CLI `stream-json` 常驻）**，点击「测试连通性」验证。
+   - **原生 Anthropic Claude API（v0.4.0 新增）**：在提供方中选择 `Anthropic Claude API`，填入 `sk-ant-...`（自动存入 macOS Keychain，或通过环境变量 `ANTHROPIC_API_KEY` 注入），默认 L1 使用 `claude-haiku-4-5`、L2 视觉使用 `claude-sonnet-4-6`（支持任意 `claude-*` 模型与自定义代理 Base URL）。
+   - **Google Gemini / OpenAI 兼容 / 本地 Ollama**：支持 Google AI Studio Key、OpenAI/OpenRouter/DeepSeek 或本地 Ollama 地址（`http://127.0.0.1:11434/v1`）。
    - **Demo 离线演练**：无 Key 无网也能直接体验悬浮 HUD 与屏幕高亮。
 
 ---
@@ -39,12 +40,16 @@
   1. **物理晃动鼠标**（位移 > 15px 自动识别非合成事件并立即停止，同步打断 AI 语音播报）；
   2. **连按两次 `Esc`**；
   3. 点击顶部悬浮胶囊红色 **Stop** 按钮或菜单栏 **「急停并清空标注」**。
-- **高危操作门禁**：涉及删除（delete/删除）、发送/发布（send/publish/发送）、支付/转账（pay/支付）、密码/密钥（password/密码）的操作，在 `act` 模式下强制拦截确认。
-- **物理级隐私与密钥安全（v0.2.0）**：
+- **高危操作物理确认与防误点（v0.4.0）**：
+  - 涉及删除/发送/发布/支付/密码的操作在 `act` 模式下弹出 **原生桌面 `Confirm` 浮动确认卡**，仅接受用户真实物理鼠标点击确认（合成点击与外部 MCP 调用无法代点）。
+  - **300ms Calm 指针静止守卫**：每次真实点击前检测指针静止 300ms（物理移动 ≥ 3px 立即取消点击，礼让人类操作）；急停时自动释放按住的修饰键与鼠标键。
+  - **Observation Envelope 坐标围栏**：若模型思考期间前台应用发生切换（`bundleId` 变化），自动中止执行防止点错窗口。
+  - **Fail-Closed 自身 HUD 剔除**：`ScreenCaptureKit` 抓屏时强制剔除 `linengdive` 自身悬浮窗与批注层，避免 AI 看到自己的 HUD。
+- **物理级隐私、密钥与单写者安全**：
   - `ScreenCaptureKit` 黑名单默认屏蔽 **1Password、钥匙串访问、Bitwarden**，可在后台随时增删其他 `bundleId`。
-  - 密码输入框（`AXSecureTextField`）从系统层禁止读取内容。
-  - **macOS Keychain 密钥托管**：在后台配置的 API Key 自动写入系统登录钥匙串（`com.linengdive.api-key`），不再明文保存于 `config.json`（文件权限 `0600`）。
-  - **本地后台 CSRF 防护**：`127.0.0.1:38420` 强制校验 `Host`/`Origin` 与每次启动随机生成的 `X-Linengdive-Token`，防止恶意网页跨站触发本地操作。
+  - 密码输入框（`AXSecureTextField`）从系统层禁止读取内容；Per-App Notes 自动拦截包含 API Key / Token / 密码的笔记。
+  - **macOS Keychain 密钥托管**：在后台配置的 Claude/Gemini/OpenAI API Key 自动写入系统登录钥匙串（`com.linengdive.api-key`），不再明文保存于 `config.json`（文件权限 `0600`）。
+  - **本地后台 CSRF + Socket 加固**：`127.0.0.1:38420` 强制校验 `Host`/`Origin` 与随机 `X-Linengdive-Token`；Unix Socket `/tmp/linengdive.sock` 权限收紧为 `0700` 属主独占，并加 `DesktopClaim` `flock` 单写者运行锁防止多实例抢鼠标。
   - 可在后台切换为 **`ax_only` 纯隐私模式**（仅传无障碍文本树，**零屏幕像素出网**）。
 
 ---
@@ -72,12 +77,63 @@
 
 - **Per-App Notes（单应用专属记忆）**：在后台「4. Per-App Notes」中为特定应用（如 `Mail`、`Safari`、`Figma`）添加专属规则。仅当该应用处于前台时生效，永不绕过安全确认。
 - **录制与复用 Skill**：通过 MCP 工具 `desktop_list_skills` / `desktop_replay_skill` 或后台「已编译 Skill」一键回放常见桌面流程。
-- **接入 Antigravity 插件**：运行 `bash scripts/install-plugin.sh` 即可将 `linengdive` 安装到 `~/.gemini/config/plugins/linengdive`，在 Antigravity 对话内直接调用桌面控制与侧边栏控制台。
+- **一键体检与多宿主接入（v0.4.0 CLI）**：
+  - 环境体检：`npm run doctor` 或 `npm run doctor -- --json`（检查 Node、Native 二进制、Socket `0700`、各 CLI 的 `stream-json`/ACP 能力、已接入宿主）。
+  - 一键接入/断开 MCP 宿主（不覆盖已有配置）：
+    ```bash
+    node scripts/cli.mjs connect antigravity   # 或 claude-code / codex / cursor（支持 --dry-run 预览）
+    node scripts/cli.mjs disconnect claude-code
+    ```
 
 ---
 
-## 6. 常见问题排障
+## 6. 技术手册：模型路由、Claude 配置与本地 IPC 安全协议
+
+### 6.1 支持的模型提供方与默认模型对照表
+
+| Provider ID | 模式 | 鉴权方式 | 默认 L1 (AX 语义) | 默认 L2 (视觉定位) | 通信协议 / 特性 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`anthropic`** | 原生 API | `ANTHROPIC_API_KEY` / Keychain (`sk-ant-...`) | `claude-haiku-4-5` | `claude-sonnet-4-6`（可选 `claude-opus-4-6`） | `POST /v1/messages` (`anthropic-version: 2023-06-01`)，原生 Base64 JPEG 视觉块，支持自定义代理 Base URL |
+| **`claude_cli`** | 会员 CLI | 本机已登录 `claude` CLI | 自动复用配置的 `claude-*` / 别名 | 自动复用配置的 `claude-*` / 别名 | `PersistentCLISession` 常驻 `stream-json` 零冷启（失败自动降级单次 `claude -p`），探测 `claude-agent-acp` |
+| **`agy_cli`** | 会员 CLI | 本机已登录 `agy` CLI | 账号默认模型 | 账号默认模型 | `PersistentCLISession` 常驻 `stream-json` 零冷启（失败自动降级单次 `agy -p`） |
+| **`gemini_cli`** | 会员 CLI | 本机已登录 `gemini` CLI | `gemini-3.5-flash-lite` | `gemini-3.6-flash` | 支持 `--skip-trust` 与内置 `--acp` 探测 |
+| **`codex_cli`** | 会员 CLI | 本机已登录 `codex` CLI | 账号默认模型 | 账号默认模型（`-i` 传图） | `codex exec --skip-git-repo-check -c model_reasoning_effort=low -o` + 探测 `codex-acp` |
+| **`gemini`** | 原生 API | `GEMINI_API_KEY` / Keychain | `gemini-3.5-flash-lite` | `gemini-3.6-flash` | Google AI Studio REST + WebSocket Live 语音 |
+| **`openai_compat`** | 兼容 API / 本地 | Keychain 或本机 Ollama 免 Key | 自定义 | 自定义 | `/chat/completions`（兼容 OpenAI / OpenRouter / DeepSeek / Ollama） |
+| **`demo`** | 离线演练 | 无需密钥与网络 | 本地规则 | 本地规则 | 零风险 HUD 与批注演练 |
+
+### 6.2 本地安全与防误点纵深防线
+
+1. **进程隔离与单写者锁**：Native 守护进程通过 `DesktopClaim`（`/tmp/linengdive-<uid>.lock` 上的 POSIX `flock`）确保同一时刻仅有一个实例控制键鼠；Unix Domain Socket `/tmp/linengdive.sock` 绑定后强制执行 `chmod 0700`（属主独占）。
+2. **屏幕隐私 Fail-Closed**：`ScreenCaptureKit` 抓屏过滤器同时剔除**自身 PID/BundleId 的 HUD 与批注窗口**（`hudExcluded: true`）以及黑名单应用（1Password / 钥匙串 / Bitwarden）。
+3. **输入安全三道门禁**：
+   - **高危物理确认**：`SafetyGuard` 命中 `ask` 时通过 `confirm.request` RPC 弹出原生桌面 `Confirm` 浮动卡，校验 `InputController.hadRecentPhysicalClick()`，拒绝合成点击与外部 MCP 自动通过。
+   - **Observation Envelope 坐标围栏**：记录观察时刻前台 `bundleId`，若模型规划耗时期间用户切换到其他应用，立即返回 `aborted (stale_envelope_app_changed)` 阻止错窗点击。
+   - **300ms Calm 指针静止守卫**：每次 `input.click` 默认执行 `calmMs=300` 物理指针漂移检测（位移 ≥ 3px 立即取消），并在急停时触发 `releaseHeldInputs()` 释放修饰键与鼠标键。
+4. **本地后台与笔记安全**：`127.0.0.1:38420` 强制 `Host`/`Origin` 白名单、每次启动随机生成 `X-Linengdive-Token` CSRF 校验、CSP 响应头与前端 `esc()` HTML 转义；API Key 优先写入 macOS 登录钥匙串；`AppNotesStore` 自动拦截 `sk-`、`AIza`、`ghp_`、`Bearer`、私钥块及中英文密码赋值并返回 HTTP `400`。
+
+### 6.3 命令行速查（CLI）
+
+```bash
+# 查看本机环境、权限、Socket 0700 权限、各 CLI 能力与已连接宿主（支持机器可读 JSON）
+npm run doctor
+npm run doctor -- --json
+
+# 一键将 linengdive MCP 接入主流 AI 宿主（无损保留原有 MCP 配置；支持 --dry-run 预览）
+node scripts/cli.mjs connect antigravity
+node scripts/cli.mjs connect claude-code
+node scripts/cli.mjs connect codex
+node scripts/cli.mjs connect cursor
+
+# 仅卸载 linengdive 条目，不影响其他配置
+node scripts/cli.mjs disconnect claude-code
+```
+
+---
+
+## 7. 常见问题排障
 
 - **后台页面 `http://127.0.0.1:38420` 打不开**：查看守护进程日志 `cat /tmp/linengdive-daemon.log`，或点菜单栏 `LD → 打开后台配置页面…` 触发自动拉起。
 - **屏幕录制/辅助功能勾选后仍显示红灯**：macOS 修改权限后需彻底退出并重新双击打开 `linengdive.app` 才会生效。
-- **会员模式测试超时**：确认在终端直接运行 `codex exec "hi"` 或 `gemini -p "hi"` 已完成登录认证。
+- **Anthropic Claude API 报错 401/404**：确认已填写有效 `sk-ant-...` 密钥（或设置 `ANTHROPIC_API_KEY`）；若使用企业中转代理，请在「自定义 Base URL」填入代理根地址（不含 `/v1/messages`）。
+- **会员模式测试超时**：确认在终端直接运行 `claude -p "hi"`、`agy -p "hi"`、`codex exec "hi"` 或 `gemini -p "hi"` 已完成登录认证。

@@ -149,18 +149,19 @@
 
     <div class="grid">
       <div class="card">
-        <h2 data-i18n="sec1">1. 会员订阅 / 模型配置（支持 Codex、Gemini 等会员直连）</h2>
+        <h2 data-i18n="sec1">1. 会员订阅 / 模型配置（支持 Claude、Codex、Gemini、AGY）</h2>
         <div id="cli-badges" class="pills" style="margin-bottom:10px;"></div>
 
-        <label for="provider" data-i18n="lblProvider">模型提供方（优先推荐已登录会员模式，免 API Key）</label>
+        <label for="provider" data-i18n="lblProvider">模型提供方（支持会员 CLI 与原生 Anthropic Claude / Gemini API）</label>
         <select id="provider">
           <optgroup label="会员订阅模式 / Subscription CLI">
             <option value="codex_cli">ChatGPT / Codex (codex CLI)</option>
-            <option value="gemini_cli">Google Gemini (gemini CLI)</option>
-            <option value="agy_cli">Antigravity (agy CLI)</option>
-            <option value="claude_cli">Claude (claude CLI)</option>
+            <option value="gemini_cli">Google Gemini (gemini CLI · ACP)</option>
+            <option value="agy_cli">Antigravity (agy CLI · stream-json)</option>
+            <option value="claude_cli">Claude Pro / Max (claude CLI · stream-json)</option>
           </optgroup>
           <optgroup label="API Key / Local">
+            <option value="anthropic">Anthropic Claude API (claude-haiku-4-5 / claude-sonnet-4-6 / opus-4-6)</option>
             <option value="gemini">Google Gemini API Key (AI Studio)</option>
             <option value="openai_compat">OpenAI-Compatible (OpenAI / OpenRouter / DeepSeek / Ollama)</option>
           </optgroup>
@@ -174,11 +175,11 @@
         </div>
 
         <div id="apikey-fields">
-          <label for="apiKey" data-i18n="lblApiKey">API Key（本地保存，留空保持不变）</label>
-          <input id="apiKey" type="password" />
+          <label for="apiKey" data-i18n="lblApiKey">API Key（存入 macOS Keychain，留空保持不变）</label>
+          <input id="apiKey" type="password" placeholder="sk-ant-... / AIza..." />
 
-          <label for="apiBaseUrl" data-i18n="lblBaseUrl">自定义 Base URL（OpenAI 兼容 / 本地 Ollama 时填写）</label>
-          <input id="apiBaseUrl" type="text" placeholder="http://127.0.0.1:11434/v1" />
+          <label for="apiBaseUrl" data-i18n="lblBaseUrl">自定义 Base URL（Anthropic 代理 / OpenAI 兼容 / 本地 Ollama 时填写）</label>
+          <input id="apiBaseUrl" type="text" placeholder="https://api.anthropic.com 或 http://127.0.0.1:11434/v1" />
         </div>
 
         <div class="row">
@@ -271,11 +272,11 @@
         title: 'linengdive 本地后台配置中心',
         subtitle: '双脑混合桌面操控 · 对标 Skydive & Freefall · ',
         helpLink: '查看使用帮助手册 →',
-        sec1: '1. 会员订阅 / 模型配置（支持 Codex、Gemini 等会员直连）',
-        lblProvider: '模型提供方（优先推荐已登录会员模式，免 API Key）',
-        subHint: '当前为会员订阅模式：直接调用本机已登录的官方 CLI，无需填写 API Key。',
-        lblApiKey: 'API Key（本地保存，留空保持不变）',
-        lblBaseUrl: '自定义 Base URL（OpenAI 兼容 / 本地 Ollama 时填写）',
+        sec1: '1. 会员订阅 / 模型配置（支持 Claude、Codex、Gemini、AGY）',
+        lblProvider: '模型提供方（支持会员 CLI 与原生 Anthropic Claude / Gemini API）',
+        subHint: '当前为会员订阅模式：直接调用本机已登录的官方 CLI（agy / claude 支持 stream-json 常驻零冷启），无需填写 API Key。',
+        lblApiKey: 'API Key（存入 macOS Keychain，留空保持不变）',
+        lblBaseUrl: '自定义 Base URL（Anthropic 代理 / OpenAI 兼容 / 本地 Ollama 时填写）',
         lblL1: 'L1 语义模型',
         lblL2: 'L2 视觉模型',
         lblBudget: '每日预算熔断上限 (USD，仅 API Key 模式计费)',
@@ -313,11 +314,11 @@
         title: 'linengdive Local Admin Console',
         subtitle: 'Dual-Brain Desktop Agent · Benchmarking Skydive & Freefall · ',
         helpLink: 'Open Help Manual →',
-        sec1: '1. Subscription CLI / Model Provider (Codex, Gemini, AGY, Claude)',
-        lblProvider: 'Model Provider (Subscription CLI needs no API key)',
-        subHint: 'Subscription mode active: invokes your locally logged-in official CLI with zero extra API key.',
-        lblApiKey: 'API Key (saved locally; leave blank to keep current)',
-        lblBaseUrl: 'Custom Base URL (for OpenAI-compatible / Ollama)',
+        sec1: '1. Model Provider (Claude, Codex, Gemini, AGY)',
+        lblProvider: 'Model Provider (Subscription CLI or Native Anthropic Claude / Gemini API)',
+        subHint: 'Subscription mode active: invokes locally logged-in official CLI (warm stream-json for agy & claude) with zero extra API key.',
+        lblApiKey: 'API Key (stored in macOS Keychain; leave blank to keep current)',
+        lblBaseUrl: 'Custom Base URL (Anthropic proxy / OpenAI-compatible / Ollama)',
         lblL1: 'L1 Semantic Model',
         lblL2: 'L2 Visual Model',
         lblBudget: 'Daily Budget Cap (USD, API Key mode only)',
@@ -395,11 +396,34 @@
       return `<span class="pill ${ok ? 'ok' : 'err'}">${esc(label)}</span>`;
     }
 
-    function updateProviderFields(provider) {
+    function updateProviderFields(provider, autoFillModels = false) {
       const isSub = ['codex_cli', 'gemini_cli', 'agy_cli', 'claude_cli'].includes(provider);
       const isDemo = provider === 'demo';
       document.getElementById('sub-hint').style.display = isSub ? 'block' : 'none';
       document.getElementById('apikey-fields').style.display = (isSub || isDemo) ? 'none' : 'block';
+      const apiKeyEl = document.getElementById('apiKey');
+      const baseUrlEl = document.getElementById('apiBaseUrl');
+      if (provider === 'anthropic') {
+        apiKeyEl.placeholder = 'sk-ant-api03-...';
+        baseUrlEl.placeholder = 'https://api.anthropic.com';
+      } else if (provider === 'gemini') {
+        apiKeyEl.placeholder = 'AIza...';
+        baseUrlEl.placeholder = 'https://generativelanguage.googleapis.com';
+      } else {
+        apiKeyEl.placeholder = 'sk-...';
+        baseUrlEl.placeholder = 'http://127.0.0.1:11434/v1';
+      }
+      if (autoFillModels) {
+        const l1El = document.getElementById('l1Model');
+        const l2El = document.getElementById('l2Model');
+        if (provider === 'anthropic' || provider === 'claude_cli') {
+          if (!l1El.value || l1El.value.startsWith('gemini')) l1El.value = 'claude-haiku-4-5';
+          if (!l2El.value || l2El.value.startsWith('gemini')) l2El.value = 'claude-sonnet-4-6';
+        } else if (provider === 'gemini' || provider === 'gemini_cli') {
+          if (!l1El.value || l1El.value.startsWith('claude')) l1El.value = 'gemini-3.5-flash-lite';
+          if (!l2El.value || l2El.value.startsWith('claude')) l2El.value = 'gemini-3.6-flash';
+        }
+      }
     }
 
     function render() {
@@ -416,9 +440,11 @@
       ].join('');
 
       const c = state.config;
-      document.getElementById('cli-badges').innerHTML = (state.cliAccounts || []).map(a =>
-        pill(a.binary + (lang === 'zh' ? ' 会员 ' : ' CLI ') + (a.installed ? '✓' : '✗'), !!a.installed)
-      ).join('');
+      document.getElementById('cli-badges').innerHTML = (state.cliAccounts || []).map(a => {
+        const caps = [a.streamingSupported ? 'stream' : '', a.acpSupported ? 'ACP' : ''].filter(Boolean).join('/');
+        const suffix = caps ? ` · ${caps}` : '';
+        return pill(a.binary + (lang === 'zh' ? ' 会员 ' : ' CLI ') + (a.installed ? '✓' : '✗') + suffix, !!a.installed);
+      }).join('');
       document.getElementById('provider').value = c.provider || 'gemini_cli';
       updateProviderFields(document.getElementById('provider').value);
       document.getElementById('apiBaseUrl').value = c.apiBaseUrl || '';
@@ -492,7 +518,7 @@
     });
 
     document.getElementById('provider').addEventListener('change', (e) => {
-      updateProviderFields(e.target.value);
+      updateProviderFields(e.target.value, true);
     });
 
     document.getElementById('test-provider').addEventListener('click', async () => {
@@ -521,8 +547,12 @@
       const appKey = document.getElementById('note-app').value.trim();
       const note = document.getElementById('note-text').value.trim();
       if (!appKey || !note) return;
+      const res = await api('/api/notes', { method: 'POST', body: JSON.stringify({ appKey, note }) });
+      if (res.error) {
+        document.getElementById('run-result').textContent = '✗ ' + res.error;
+        return;
+      }
       document.getElementById('note-text').value = '';
-      await api('/api/notes', { method: 'POST', body: JSON.stringify({ appKey, note }) });
       await refresh();
     });
 
