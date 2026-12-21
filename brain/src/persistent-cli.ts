@@ -43,10 +43,13 @@ export class PersistentCLISession {
   private ensureSpawned(): ChildProcessWithoutNullStreams {
     if (this.isRunning() && this.child) return this.child;
 
+    const isWinCmdShim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(this.opts.binary);
     const child = spawn(this.opts.binary, this.opts.args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: this.opts.env ?? process.env,
       cwd: this.opts.cwd ?? os.tmpdir(),
+      shell: isWinCmdShim,
+      windowsHide: true,
     });
     this.child = child;
     this.spawnCount += 1;

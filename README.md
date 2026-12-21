@@ -1,8 +1,16 @@
 # linengdive
 
-对标 **ChatGPT Skydive**、**Freefall** 与 **DeskDive** 的 **Antigravity 双脑混合桌面实时操控软件**（macOS 首发，Swift 6 + TypeScript + MCP App，当前版本 **v0.4.0**）。
+对标 **ChatGPT Skydive**、**Freefall** 与 **DeskDive** 的 **跨平台 Antigravity 双脑混合桌面实时操控软件**（全面支持 **macOS / Windows 10 & 11 / Linux X11 & Wayland**，当前版本 **v0.5.0**）。
 
-> 完整图文使用说明见 [HELP.md](./HELP.md)（或 `http://127.0.0.1:38420/help`），实机跨 App 压测数据见 [BENCHMARKS.md](./BENCHMARKS.md)。
+> 完整图文与技术手册见 [HELP.md](./HELP.md)（或 `http://127.0.0.1:38420/help`），macOS 实机跨 App 压测数据见 [BENCHMARKS.md](./BENCHMARKS.md)。
+
+## 跨平台原生适配矩阵（v0.5.0）
+
+| 操作系统 | 原生执行后端 | 无障碍 / 语义树 | 隐私截屏 | 高危物理确认 & 300ms Calm 守卫 | 密钥安全存储 | 发行包 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **macOS 14+** | `native/` Swift 6 App + `0700` Unix Socket + `flock` | `AXUIElement`（屏蔽 `AXSecureTextField`） | `ScreenCaptureKit`（物理剔除黑名单与自身 HUD） | 原生 SwiftUI `Confirm` 浮动卡 + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.5.0-arm64.dmg` |
+| **Windows 10 / 11** | `WindowsNativeAdapter`（零额外依赖，内置 PowerShell + .NET + Win32 `User32`） | **Windows UI Automation**（屏蔽 `IsPassword`） | `.NET System.Drawing` + 隐私黑名单（`1password.exe` / `keepassxc.exe` / `bitwarden.exe`） | 原生置顶 **WinForms `Confirm` 对话框** + `GetCursorPos` 300ms Calm + 键鼠释放 | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.5.0-win-x64.zip`（含 `linengdive.bat` & `start-linengdive.ps1`） |
+| **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype`） | **AT-SPI2** (`pyatspi`，屏蔽 `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + 隐私黑名单（`keepassxc` / `1password` / `seahorse`） | 原生 **`zenity` / `kdialog` 确认框** + X11 300ms Calm 指针漂移取消 + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.5.0-linux-x64.tar.gz`（含 `linengdive.sh` / `.desktop` / 依赖脚本） |
 
 ## 架构总览
 
@@ -43,14 +51,15 @@ npm run build:native
 npm test
 npm run check:plugin
 
-# 4. 打包并启动桌面应用 linengdive.app（自动拉起快脑与 127.0.0.1:38420 后台）
-npm run package:app
-open ./linengdive.app
+# 4. 跨平台一键启动（自动识别 macOS / Windows / Linux 并打开后台 127.0.0.1:38420）
+npm start
 
-# 5. 生成 Release 版 DMG 安装镜像（dist/linengdive-0.4.0-arm64.dmg）
-npm run package:dmg
+# 5. 生成全平台发行包（macOS DMG / Windows ZIP / Linux tar.gz + SHA256SUMS）
+npm run package:dmg      # macOS: dist/linengdive-0.5.0-arm64.dmg
+npm run package:windows  # Windows: dist/linengdive-0.5.0-win-x64.zip
+npm run package:linux    # Linux: dist/linengdive-0.5.0-linux-x64.tar.gz
 
-# 6. 环境体检与一键接入多宿主 MCP（Antigravity / Claude Code / Codex / Cursor）
+# 6. 环境体检与一键接入多宿主 MCP（全平台纯 Node 实现，支持 Antigravity / Claude Code / Codex / Cursor）
 npm run doctor -- --json
 node scripts/cli.mjs connect antigravity --dry-run
 node scripts/cli.mjs connect claude-code --dry-run

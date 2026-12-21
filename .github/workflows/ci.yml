@@ -7,25 +7,50 @@ on:
     branches: [main]
 
 jobs:
-  brain-and-plugin:
+  linux-brain-and-package:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run Fast Brain & Safety Hook tests
+      - name: Run Fast Brain & Safety Hook tests (Linux)
         run: npm test
       - name: Validate Antigravity plugin manifests
         run: npm run check:plugin
-      - name: Verify CLI doctor --json
+      - name: Verify CLI doctor --json (Linux)
         run: npm run doctor -- --json
+      - name: Build Linux portable release bundle
+        run: npm run package:linux
+
+  windows-brain-and-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Fast Brain, Windows UIA/DPAPI & Safety Hook tests
+        run: npm test
+      - name: Validate Antigravity plugin manifests
+        run: npm run check:plugin
+      - name: Verify CLI doctor --json (Windows)
+        run: npm run doctor -- --json
+      - name: Build Windows portable ZIP release bundle
+        run: npm run package:windows
 
   macos-native:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Build Swift 6 native package
         run: swift build --package-path native
       - name: Run Swift native unit tests
         run: swift test --package-path native
+      - name: Run Fast Brain & Safety Hook tests (macOS)
+        run: npm test
+      - name: Verify CLI doctor --json (macOS)
+        run: npm run doctor -- --json

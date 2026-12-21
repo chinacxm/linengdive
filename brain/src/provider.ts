@@ -33,10 +33,13 @@ function runProcessClosedStdin(
   opts: { timeoutMs: number; env: NodeJS.ProcessEnv; cwd: string },
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
+    const isWinCmdShim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binary);
     const child = spawn(binary, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: opts.env,
       cwd: opts.cwd,
+      shell: isWinCmdShim,
+      windowsHide: true,
     });
     let stdout = '';
     let stderr = '';
@@ -92,26 +95,38 @@ export function isSubscriptionProvider(kind: ModelProviderKind): boolean {
   return kind === 'codex_cli' || kind === 'gemini_cli' || kind === 'agy_cli' || kind === 'claude_cli';
 }
 
-export function resolveBinaryPath(binary: string): string | undefined {
+export function resolveBinaryPath(binary: string, platform: NodeJS.Platform = process.platform): string | undefined {
   const home = os.homedir();
-  const dirs = [
-    path.join(home, '.local', 'bin'),
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-    '/usr/bin',
-    '/bin',
-    ...(process.env.PATH ? process.env.PATH.split(path.delimiter) : []),
-  ];
+  const isWin = platform === 'win32';
+  const dirs = isWin
+    ? [
+        ...(process.env.APPDATA ? [path.join(process.env.APPDATA, 'npm')] : []),
+        ...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, 'Programs')] : []),
+        path.join(home, '.local', 'bin'),
+        ...(process.env.PATH ? process.env.PATH.split(path.delimiter) : []),
+      ]
+    : [
+        path.join(home, '.local', 'bin'),
+        '/opt/homebrew/bin',
+        '/usr/local/bin',
+        '/usr/bin',
+        '/bin',
+        ...(process.env.PATH ? process.env.PATH.split(path.delimiter) : []),
+      ];
+  const exts = isWin && !/\.(exe|cmd|bat|ps1)$/i.test(binary) ? ['.exe', '.cmd', '.bat', ''] : [''];
+  const accessFlag = isWin ? fs.constants.F_OK : fs.constants.X_OK;
   const seen = new Set<string>();
   for (const dir of dirs) {
     if (!dir || seen.has(dir)) continue;
     seen.add(dir);
-    const full = path.join(dir, binary);
-    try {
-      fs.accessSync(full, fs.constants.X_OK);
-      return full;
-    } catch {
-      // keep searching
+    for (const ext of exts) {
+      const full = path.join(dir, `${binary}${ext}`);
+      try {
+        fs.accessSync(full, accessFlag);
+        return full;
+      } catch {
+        // keep searching
+      }
     }
   }
   return undefined;
@@ -545,10 +560,17 @@ export class UnifiedModelProvider {
     imagePath?: string,
   ): Promise<string> {
     const home = os.homedir();
+    const extraPathDirs =
+      process.platform === 'win32'
+        ? [
+            ...(process.env.APPDATA ? [path.join(process.env.APPDATA, 'npm')] : []),
+            path.join(home, '.local', 'bin'),
+          ]
+        : [path.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'];
     const env = {
       ...process.env,
       GEMINI_CLI_TRUST_WORKSPACE: 'true',
-      PATH: `${path.join(home, '.local', 'bin')}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${process.env.PATH ?? ''}`,
+      PATH: [...extraPathDirs, process.env.PATH ?? ''].filter(Boolean).join(path.delimiter),
     };
 
     // v0.4.0 Persistent streaming NDJSON engine for `agy_cli` and `claude_cli` (eliminates cold-start latency)

@@ -4,7 +4,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
   LinengDiveEngine,
-  UnixIPCClient,
+  createPlatformAdapter,
   loadConfig,
   saveConfig,
 } from '../../../brain/src/index.ts';
@@ -14,7 +14,7 @@ const DASHBOARD_URI = 'ui://linengdive/dashboard.html';
 const DASHBOARD_HTML_PATH = path.resolve(__dirname, '../../mcp-app/dashboard.html');
 
 const config = loadConfig();
-const ipc = new UnixIPCClient(config.socketPath);
+const ipc = createPlatformAdapter(config);
 const engine = new LinengDiveEngine(config, ipc);
 
 function readDashboardHtml(): string {

@@ -4,11 +4,29 @@ import { promisify } from 'node:util';
 import { startAdminServer, type AdminServerHandle } from './admin-server.ts';
 import { loadConfig, saveConfig } from './config.ts';
 import { LinengDiveEngine } from './engine.ts';
-import { UnixIPCClient } from './ipc-client.ts';
 import { GeminiLiveSession } from './live-session.ts';
+import {
+  createPlatformAdapter,
+  getPlatformDisplayName,
+  type PlatformDaemonAdapter,
+} from './platform-adapter.ts';
 import type { LinengDiveConfig } from './types.ts';
 
 const execFileAsync = promisify(execFile);
+
+function openBrowserUrl(url: string): void {
+  try {
+    if (process.platform === 'darwin') {
+      void execFileAsync('open', [url]).catch(() => {});
+    } else if (process.platform === 'win32') {
+      void execFileAsync('cmd.exe', ['/c', 'start', '', url], { windowsHide: true }).catch(() => {});
+    } else {
+      void execFileAsync('xdg-open', [url]).catch(() => {});
+    }
+  } catch {
+    // ignore headless environments
+  }
+}
 
 export interface HUDGoalEvent {
   goal?: string;
@@ -28,7 +46,7 @@ export interface DaemonController {
  */
 export function createDaemonController(
   engine: LinengDiveEngine,
-  ipc: UnixIPCClient,
+  ipc: PlatformDaemonAdapter,
   opts: {
     onAgentHandoff?: (prompt: string) => Promise<{ ok: boolean; detail: string }>;
   } = {},
@@ -53,17 +71,24 @@ export function createDaemonController(
       stopLiveVideoLoop();
       liveSession?.close();
       liveSession = null;
-      await ipc.stopAudio().catch(() => {});
+      await ipc.stopAudio?.().catch(() => {});
       await ipc.updateHUD('idle', 'Live 语音已关闭').catch(() => {});
       return { ok: true, voiceActive: false, detail: 'Live voice stopped.' };
     }
-    if (!engine.config.geminiApiKey) {
-      stopLiveVideoLoop();
-      await ipc.stopAudio().catch(() => {});
+    if (!ipc.startAudio) {
       return {
         ok: false,
         voiceActive: false,
-        detail: 'Live 全双工语音需要配置 GEMINI_API_KEY（可在后台配置并存入 macOS Keychain）。',
+        detail: `当前平台 (${getPlatformDisplayName()}) 暂不支持原生全双工语音管道（仅 macOS Swift 伴生层支持）。`,
+      };
+    }
+    if (!engine.config.geminiApiKey) {
+      stopLiveVideoLoop();
+      await ipc.stopAudio?.().catch(() => {});
+      return {
+        ok: false,
+        voiceActive: false,
+        detail: 'Live 全双工语音需要配置 GEMINI_API_KEY（可在后台配置并存入系统凭据库）。',
       };
     }
     try {
@@ -71,10 +96,10 @@ export function createDaemonController(
       liveSession?.close();
       liveSession = new GeminiLiveSession(engine.config, {
         onAudioOutput: (b64) => {
-          void ipc.playAudio24k(b64).catch(() => {});
+          void ipc.playAudio24k?.(b64).catch(() => {});
         },
         onInterrupted: () => {
-          void ipc.interruptAudio().catch(() => {});
+          void ipc.interruptAudio?.().catch(() => {});
         },
         onToolCall: async (call) => {
           if (call.name === 'desktop_annotate_guide') {
@@ -248,9 +273,10 @@ export function createDaemonController(
 // Run standalone when executed directly (handles spaces in paths via pathToFileURL)
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const config: LinengDiveConfig = loadConfig();
-  const ipc = new UnixIPCClient(config.socketPath);
-  const engine = new LinengDiveEngine(config, ipc);
-  const controller = createDaemonController(engine, ipc);
+  const adapter = createPlatformAdapter(config);
+  const engine = new LinengDiveEngine(config, adapter);
+  const controller = createDaemonController(engine, adapter);
+  const shouldOpenBrowser = process.argv.includes('--open');
   let adminHandle: AdminServerHandle | null = null;
 
   const shutdown = () => {
@@ -261,13 +287,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 
-  console.log(`[linengdive-daemon] starting (socket=${config.socketPath})`);
+  console.log(`[linengdive-daemon] starting on ${getPlatformDisplayName()} (socket=${config.socketPath})`);
   void startAdminServer(engine, config.adminPort, {
     onToggleVoice: (enabled) => controller.toggleLiveVoice(enabled),
   })
     .then((handle) => {
       adminHandle = handle;
       console.log(`[linengdive-admin] console ready at ${handle.url}`);
+      if (shouldOpenBrowser) {
+        openBrowserUrl(handle.url);
+      }
     })
     .catch((err) => {
       console.error(`[linengdive-admin] failed to start:`, err instanceof Error ? err.message : err);

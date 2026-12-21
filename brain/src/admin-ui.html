@@ -432,12 +432,14 @@
       applyI18n();
 
       const p = state.permissions || {};
+      const osTag = state.platformLabel || state.platform || '';
       document.getElementById('status-pills').innerHTML = [
+        osTag ? `<span class="pill ok">${esc(osTag)}</span>` : '',
         pill(state.daemonOnline ? (lang === 'zh' ? 'Native 在线' : 'Native Online') : (lang === 'zh' ? 'Native 离线' : 'Native Offline'), state.daemonOnline),
         pill((lang === 'zh' ? '辅助功能 ' : 'AX ') + (p.accessibility ? '✓' : '✗'), !!p.accessibility),
         pill((lang === 'zh' ? '屏幕录制 ' : 'Screen ') + (p.screenRecording ? '✓' : '✗'), !!p.screenRecording),
         pill((lang === 'zh' ? '麦克风 ' : 'Mic ') + (p.microphone ? '✓' : '✗'), !!p.microphone),
-      ].join('');
+      ].filter(Boolean).join('');
 
       const c = state.config;
       document.getElementById('cli-badges').innerHTML = (state.cliAccounts || []).map(a => {

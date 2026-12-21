@@ -1,23 +1,31 @@
 # linengdive 使用帮助手册
 
-**linengdive v0.4.0** 是一款面向 macOS 与 Google Antigravity 的双脑混合桌面实时操控软件：对标 ChatGPT Skydive、Freefall 与 DeskDive，支持 **原生 Anthropic Claude API（Haiku 4.5 / Sonnet 4.6 / Opus 4.6）**、**Codex / Gemini / Antigravity / Claude 会员 CLI（`agy`/`claude` 支持 `stream-json` 常驻零冷启）**、原生浮动 Confirm 确认卡、300ms Calm 点击前防手抖守卫、Observation Envelope 防错点围栏、硬件级急停与系统级隐私屏蔽。
+**linengdive v0.5.0** 是一款**全面支持 macOS、Windows 10/11 与 Linux（X11 / Wayland）**的双脑混合桌面实时操控软件：对标 ChatGPT Skydive、Freefall 与 DeskDive，支持 **原生 Anthropic Claude API（Haiku 4.5 / Sonnet 4.6 / Opus 4.6）**、**Codex / Gemini / Antigravity / Claude 会员 CLI（`agy`/`claude` 支持 `stream-json` 常驻零冷启）**、原生 Confirm 物理确认卡、300ms Calm 点击前防手抖守卫、Observation Envelope 防错点围栏与全平台系统级凭据加密。
 
 ---
 
-## 1. 快速上手（3 步启动）
+## 1. 跨平台快速上手（macOS / Windows / Linux）
 
-1. **打开软件**：在项目根目录双击 `linengdive.app`。
-   - 首次启动会自动弹出 **4 步帮助引导向导**（随时可从菜单栏 `LD → 启动引导向导…` 重新打开）。
-   - 同时会在后台自动启动本地配置中心：`http://127.0.0.1:38420`。
-2. **授予 macOS 权限**：在引导向导第 2 步或「系统设置 → 隐私与安全性」中勾选 `linengdive.app`：
-   - **辅助功能（Accessibility）**：读取界面无障碍树（L1 毫秒级定位）、键鼠操控、物理鼠标急停监听。
-   - **屏幕录制（Screen Recording）**：自绘应用 L2 视觉定位与 `ScreenCaptureKit` 敏感应用物理排除。
-   - **麦克风（Microphone）**：Live 实时语音对话（静默时不推流）。
-3. **选择会员或模型模式**：点击悬浮窗齿轮图标或菜单栏 `LD → 打开后台配置页面…`：
-   - **会员直连（推荐，免 API Key）**：直接选择本机已登录的 **ChatGPT / Codex 会员**、**Google Gemini 会员（ACP）**、**Antigravity 会员（`stream-json` 常驻）** 或 **Claude Pro / Max 会员（`claude` CLI `stream-json` 常驻）**，点击「测试连通性」验证。
-   - **原生 Anthropic Claude API（v0.4.0 新增）**：在提供方中选择 `Anthropic Claude API`，填入 `sk-ant-...`（自动存入 macOS Keychain，或通过环境变量 `ANTHROPIC_API_KEY` 注入），默认 L1 使用 `claude-haiku-4-5`、L2 视觉使用 `claude-sonnet-4-6`（支持任意 `claude-*` 模型与自定义代理 Base URL）。
-   - **Google Gemini / OpenAI 兼容 / 本地 Ollama**：支持 Google AI Studio Key、OpenAI/OpenRouter/DeepSeek 或本地 Ollama 地址（`http://127.0.0.1:11434/v1`）。
-   - **Demo 离线演练**：无 Key 无网也能直接体验悬浮 HUD 与屏幕高亮。
+### 1.1 macOS（Apple Silicon / macOS 14+）
+1. 下载并挂载 `linengdive-0.5.0-arm64.dmg`，将 `linengdive.app` 拖入「应用程序」双击启动（首次自动弹出 4 步引导向导，并拉起本地后台 `http://127.0.0.1:38420`）。
+2. 在「系统设置 → 隐私与安全性」勾选 **辅助功能**、**屏幕录制**（以及按需勾选 **麦克风**），勾选后重启一次生效。
+
+### 1.2 Windows 10 / 11（零第三方依赖）
+1. 安装 Node.js 22+（https://nodejs.org/），解压 `linengdive-0.5.0-win-x64.zip`。
+2. 双击 **`linengdive.bat`**（或在终端执行 `.\start-linengdive.ps1` / `npm start`），自动启动 Windows 原生适配器（内置 PowerShell + .NET **UI Automation** + Win32 `User32`）并打开本地后台 `http://127.0.0.1:38420`。
+3. API Key 自动使用 **Windows DPAPI (`ProtectedData`)** 绑定当前 Windows 用户加密落盘，无需手动配置隐私权限弹窗。
+
+### 1.3 Linux（Ubuntu / Debian / Fedora / Arch，支持 X11 与 Wayland）
+1. 安装 Node.js 22+，解压 `linengdive-0.5.0-linux-x64.tar.gz`。
+2. 首次运行 **`./install-linux-deps.sh`** 安装推荐系统工具（X11：`xdotool x11-utils scrot zenity libnotify-bin libsecret-tools python3-pyatspi`；Wayland 可用 `ydotool wtype grim`）。
+3. 运行 **`./linengdive.sh`**（或 `npm start`）启动并自动打开 `http://127.0.0.1:38420`；密钥优先存入 **Linux Secret Service (`secret-tool`)**。
+
+### 1.4 通用第 3 步：选择会员或模型模式
+- 点击后台配置中心（`http://127.0.0.1:38420`）：
+  - **会员直连（推荐，免 API Key）**：直接选择本机已登录的 **ChatGPT / Codex 会员**、**Google Gemini 会员（ACP）**、**Antigravity 会员（`stream-json` 常驻）** 或 **Claude Pro / Max 会员（`claude` CLI `stream-json` 常驻）**，点击「测试连通性」验证。
+  - **原生 Anthropic Claude API**：选择 `Anthropic Claude API`，填入 `sk-ant-...`（自动存入 macOS Keychain / Windows DPAPI / Linux Secret Service，或通过 `ANTHROPIC_API_KEY` 注入），默认 L1=`claude-haiku-4-5`、L2=`claude-sonnet-4-6`（支持自定义代理 Base URL）。
+  - **Google Gemini / OpenAI 兼容 / 本地 Ollama**：支持 Google AI Studio Key、OpenAI/OpenRouter/DeepSeek 或本地 Ollama（`http://127.0.0.1:11434/v1`）。
+  - **Demo 离线演练**：无 Key 无网也能直接体验。
 
 ---
 

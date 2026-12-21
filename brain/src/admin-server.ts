@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { saveConfig } from './config.ts';
 import type { LinengDiveEngine } from './engine.ts';
-import { isKeychainSupported } from './keychain.ts';
+import { getCredentialStoreName, isKeychainSupported } from './keychain.ts';
+import { getPlatformDisplayName } from './platform-adapter.ts';
 import { detectInstalledCLIs } from './provider.ts';
 import type { ModelProviderKind } from './types.ts';
 
@@ -89,6 +90,9 @@ export async function startAdminServer(
 
     return {
       daemonOnline,
+      platform: process.platform,
+      platformLabel: getPlatformDisplayName(),
+      credentialStore: getCredentialStoreName(),
       keychainEnabled: isKeychainSupported(),
       permissions,
       cliAccounts: detectInstalledCLIs(),

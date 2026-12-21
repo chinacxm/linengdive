@@ -1,18 +1,22 @@
 {
   "name": "linengdive",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "license": "MIT",
-  "description": "Dual-brain real-time desktop control, screen guidance, Claude/Gemini/Codex/AGY model support, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
+  "description": "Cross-platform (macOS / Windows / Linux) dual-brain real-time desktop control, screen guidance, Claude/Gemini/Codex/AGY model support, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
   "type": "module",
   "bin": {
     "linengdive": "scripts/cli.mjs"
   },
   "scripts": {
+    "start": "node scripts/cli.mjs start --open",
     "build:native": "swift build --package-path native -c release",
     "build:native:debug": "swift build --package-path native",
     "package:app": "bash scripts/package-app.sh",
     "package:dmg": "bash scripts/package-dmg.sh",
+    "package:windows": "node scripts/package-cross.mjs windows",
+    "package:linux": "node scripts/package-cross.mjs linux",
+    "package:all": "bash scripts/package-dmg.sh && node scripts/package-cross.mjs all",
     "test:native": "swift test --package-path native",
     "poc": "swift run --package-path native LinengDiveBench",
     "bench": "node --experimental-strip-types scripts/benchmark.mjs",
@@ -20,7 +24,7 @@
     "doctor": "node scripts/cli.mjs doctor",
     "connect": "node scripts/cli.mjs connect",
     "disconnect": "node scripts/cli.mjs disconnect",
-    "test:brain": "node --experimental-strip-types --test brain/test/*.test.ts",
+    "test:brain": "node --experimental-strip-types --test brain/test",
     "test:hook": "node --test plugin/scripts/pre-tool-safety.test.mjs",
     "test": "npm run test:brain && npm run test:hook",
     "check:plugin": "node -e \"JSON.parse(require('fs').readFileSync('plugin/plugin.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/mcp_config.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/hooks.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/sidecars/desktop-daemon/sidecar.json','utf8')); console.log('All plugin JSON manifests valid.')\"",

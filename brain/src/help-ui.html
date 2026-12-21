@@ -95,10 +95,10 @@
 
     <div id="content-zh">
       <div class="card">
-        <h2>1. 三步快速上手</h2>
+        <h2>1. 全平台三步快速上手（macOS / Windows / Linux）</h2>
         <ol>
-          <li><strong>双击启动</strong>项目根目录的 <code>linengdive.app</code>，首次启动会自动打开 4 步引导向导并在后台拉起本地配置服务。</li>
-          <li><strong>授予系统权限</strong>：在「系统设置 → 隐私与安全性」的「辅助功能」与「屏幕录制」中勾选 <code>linengdive.app</code>，勾选后重启一次生效。</li>
+          <li><strong>启动软件</strong>：macOS 双击 <code>linengdive.app</code>；Windows 解压后双击 <code>linengdive.bat</code>（或运行 <code>npm start</code>）；Linux 运行 <code>./install-linux-deps.sh</code> 后执行 <code>./linengdive.sh</code>，均会自动拉起本地后台 <code>http://127.0.0.1:38420</code>。</li>
+          <li><strong>系统权限与凭据加密</strong>：macOS 在系统设置勾选「辅助功能」与「屏幕录制」；Windows 原生使用 .NET <strong>UI Automation + DPAPI</strong> 免额外弹窗；Linux 支持 X11/Wayland（<code>xdotool</code>/<code>ydotool</code>/<code>AT-SPI2</code> + <code>secret-tool</code>）。</li>
           <li><strong>选择会员或模型</strong>：在<a href="/">后台配置中心</a>直接选用 <strong>Claude Pro/Max 会员</strong>、<strong>ChatGPT/Codex 会员</strong>、<strong>Gemini 会员</strong>、<strong>Antigravity 会员</strong>（<code>agy</code> 与 <code>claude</code> 支持 <code>stream-json</code> 常驻零冷启），或配置 <strong>原生 Anthropic Claude API</strong>（<code>claude-haiku-4-5</code> / <code>claude-sonnet-4-6</code> / <code>opus-4-6</code>）与 Google Gemini API。</li>
         </ol>
       </div>
@@ -136,10 +136,10 @@
 
     <div id="content-en" style="display:none;">
       <div class="card">
-        <h2>1. Quick Start (3 Steps)</h2>
+        <h2>1. Cross-Platform Quick Start (macOS / Windows / Linux)</h2>
         <ol>
-          <li><strong>Launch</strong> <code>linengdive.app</code> from the repository root. First launch opens the 4-step Welcome Guide and auto-starts the local Admin Console.</li>
-          <li><strong>Grant macOS Permissions</strong>: In System Settings → Privacy &amp; Security, enable <code>linengdive.app</code> under <strong>Accessibility</strong> and <strong>Screen Recording</strong>, then relaunch once.</li>
+          <li><strong>Launch</strong>: Double-click <code>linengdive.app</code> on macOS, <code>linengdive.bat</code> on Windows 10/11, or run <code>./linengdive.sh</code> (after <code>./install-linux-deps.sh</code>) on Linux — all open the local Admin Console at <code>http://127.0.0.1:38420</code>.</li>
+          <li><strong>Native Backends &amp; Encrypted Secrets</strong>: macOS uses Swift 6 + <strong>Keychain</strong>; Windows uses built-in PowerShell .NET <strong>UI Automation + DPAPI</strong> (zero extra installs); Linux supports X11/Wayland (<code>xdotool</code>/<code>ydotool</code>/<code>AT-SPI2</code> + <code>secret-tool</code>).</li>
           <li><strong>Pick Model or Subscription CLI</strong>: In the <a href="/">Admin Console</a>, select <strong>Native Anthropic Claude API</strong> (<code>claude-haiku-4-5</code> / <code>claude-sonnet-4-6</code> / <code>opus-4-6</code>), <strong>Google Gemini API</strong>, or your logged-in <strong>Claude</strong> / <strong>Codex</strong> / <strong>Gemini</strong> / <strong>Antigravity</strong> CLI (warm <code>stream-json</code> sessions for <code>agy</code> &amp; <code>claude</code>) and click <strong>Test Connection</strong>.</li>
         </ol>
       </div>

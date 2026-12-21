@@ -323,10 +323,11 @@ test('AdminServer accepts anthropic provider and rejects secret Per-App Notes wi
 });
 
 test('CLI doctor --json and connect/disconnect preserve unrelated MCP host entries', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string };
   const cliPath = path.join(REPO_ROOT, 'scripts', 'cli.mjs');
   const doctorOut = execFileSync(process.execPath, [cliPath, 'doctor', '--json'], { encoding: 'utf8' });
   const report = JSON.parse(doctorOut) as { version: string; ok: boolean; providers: { clis: unknown[] } };
-  assert.equal(report.version, '0.4.0');
+  assert.equal(report.version, pkg.version);
   assert.equal(report.ok, true);
   assert.equal(report.providers.clis.length, 4);
 

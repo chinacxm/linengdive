@@ -5,7 +5,9 @@ import { readApiKeyFromKeychain, writeApiKeyToKeychain } from './keychain.ts';
 import type { LinengDiveConfig } from './types.ts';
 
 export const DEFAULT_CONFIG: LinengDiveConfig = {
-  socketPath: process.env.LINENGDIVE_SOCKET || '/tmp/linengdive.sock',
+  socketPath:
+    process.env.LINENGDIVE_SOCKET ||
+    (process.platform === 'win32' ? '\\\\.\\pipe\\linengdive' : '/tmp/linengdive.sock'),
   dataDir: process.env.LINENGDIVE_DATA_DIR || path.join(os.homedir(), '.linengdive'),
   adminPort: Number(process.env.LINENGDIVE_ADMIN_PORT || 38420),
   language: (process.env.LINENGDIVE_LANG === 'en' ? 'en' : 'zh'),
@@ -29,6 +31,14 @@ export const DEFAULT_CONFIG: LinengDiveConfig = {
     'com.1password.1password',
     'com.apple.keychainaccess',
     'com.bitwarden.desktop',
+    '1password.exe',
+    'keepass.exe',
+    'keepassxc.exe',
+    'bitwarden.exe',
+    '1password',
+    'keepassxc',
+    'bitwarden',
+    'org.gnome.seahorse',
   ],
   highRiskConfirm: true,
   maxStepsPerGoal: 20,
@@ -37,6 +47,12 @@ export const DEFAULT_CONFIG: LinengDiveConfig = {
     'com.tencent.xinWeChat',
     'com.adobe.Photoshop',
     'com.blenderfoundation.blender',
+    'figma.exe',
+    'wechat.exe',
+    'photoshop.exe',
+    'blender.exe',
+    'gimp',
+    'blender',
   ],
 };
 

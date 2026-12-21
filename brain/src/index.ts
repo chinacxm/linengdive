@@ -13,6 +13,7 @@ export * from './admin-server.ts';
 export * from './recorder.ts';
 export * from './trace-store.ts';
 export * from './ipc-client.ts';
+export * from './platform-adapter.ts';
 export * from './engine.ts';
 export * from './daemon.ts';
 export * from './live-session.ts';
