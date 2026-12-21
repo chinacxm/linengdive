@@ -2,6 +2,7 @@
   "name": "linengdive",
   "version": "0.3.0",
   "private": true,
+  "license": "MIT",
   "description": "Dual-brain real-time desktop control, screen guidance, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
   "type": "module",
   "scripts": {
