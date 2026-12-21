@@ -24,7 +24,7 @@ function copyCommonPayload(stageRoot) {
   fs.cpSync(path.join(REPO_ROOT, 'plugin'), path.join(stageRoot, 'plugin'), { recursive: true });
   fs.mkdirSync(path.join(stageRoot, 'scripts'), { recursive: true });
   fs.copyFileSync(path.join(REPO_ROOT, 'scripts', 'cli.mjs'), path.join(stageRoot, 'scripts', 'cli.mjs'));
-  for (const doc of ['package.json', 'README.md', 'HELP.md', 'BENCHMARKS.md', 'LICENSE']) {
+  for (const doc of ['package.json', 'README.md', 'README.zh-CN.md', 'HELP.md', 'BENCHMARKS.md', 'LICENSE']) {
     const src = path.join(REPO_ROOT, doc);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(stageRoot, doc));
   }
