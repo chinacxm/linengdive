@@ -24,7 +24,7 @@
     "doctor": "node scripts/cli.mjs doctor",
     "connect": "node scripts/cli.mjs connect",
     "disconnect": "node scripts/cli.mjs disconnect",
-    "test:brain": "node --experimental-strip-types --test brain/test",
+    "test:brain": "node scripts/run-brain-tests.mjs",
     "test:hook": "node --test plugin/scripts/pre-tool-safety.test.mjs",
     "test": "npm run test:brain && npm run test:hook",
     "check:plugin": "node -e \"JSON.parse(require('fs').readFileSync('plugin/plugin.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/mcp_config.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/hooks.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/sidecars/desktop-daemon/sidecar.json','utf8')); console.log('All plugin JSON manifests valid.')\"",
