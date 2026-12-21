@@ -100,7 +100,12 @@ export async function startAdminServer(
         language: engine.config.language ?? 'zh',
         provider: engine.config.provider,
         apiBaseUrl: engine.config.apiBaseUrl ?? '',
-        hasApiKey: Boolean(engine.config.geminiApiKey?.trim() || engine.config.anthropicApiKey?.trim()),
+        hasApiKey:
+          engine.config.provider === 'anthropic'
+            ? Boolean(engine.config.anthropicApiKey?.trim())
+            : engine.config.provider === 'openai_compat'
+              ? Boolean(engine.config.openaiCompatApiKey?.trim() || engine.config.geminiApiKey?.trim())
+              : Boolean(engine.config.geminiApiKey?.trim()),
         l1Model: engine.config.l1Model,
         l2Model: engine.config.l2Model,
         liveModel: engine.config.liveModel,
@@ -180,13 +185,19 @@ export async function startAdminServer(
         if (typeof body.apiBaseUrl === 'string') engine.config.apiBaseUrl = body.apiBaseUrl;
         if (typeof body.geminiApiKey === 'string' && body.geminiApiKey.trim()) {
           const trimmedKey = body.geminiApiKey.trim();
-          engine.config.geminiApiKey = trimmedKey;
-          if (engine.config.provider === 'anthropic') {
+          if (engine.config.provider === 'anthropic' || trimmedKey.startsWith('sk-ant-')) {
             engine.config.anthropicApiKey = trimmedKey;
+          } else if (engine.config.provider === 'openai_compat') {
+            engine.config.openaiCompatApiKey = trimmedKey;
+          } else {
+            engine.config.geminiApiKey = trimmedKey;
           }
         }
         if (typeof body.anthropicApiKey === 'string' && body.anthropicApiKey.trim()) {
           engine.config.anthropicApiKey = body.anthropicApiKey.trim();
+        }
+        if (typeof body.openaiCompatApiKey === 'string' && body.openaiCompatApiKey.trim()) {
+          engine.config.openaiCompatApiKey = body.openaiCompatApiKey.trim();
         }
         if (typeof body.l1Model === 'string' && body.l1Model.trim()) engine.config.l1Model = body.l1Model.trim();
         if (typeof body.l2Model === 'string' && body.l2Model.trim()) engine.config.l2Model = body.l2Model.trim();

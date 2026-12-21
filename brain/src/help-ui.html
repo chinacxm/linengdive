@@ -115,7 +115,7 @@
         </table>
       </div>
       <div class="card">
-        <h2>3. 快捷键、物理确认、急停与隐私安全（v0.4.0）</h2>
+        <h2>3. 快捷键、物理确认、急停与隐私安全</h2>
         <ul>
           <li><strong>全局唤起 / 隐藏悬浮胶囊</strong>：任意应用按 <code>Control + Space</code>（自动避让 MacBook 刘海 <code>safeAreaInsets</code>）。</li>
           <li><strong>物理确认与防误点</strong>：高危操作弹出原生 <strong>Confirm 确认卡</strong>（仅接受真实物理点击）；每次点击前执行 <strong>300ms Calm 指针静止守卫</strong>；思考期间前台应用切换由 <strong>Envelope 坐标围栏</strong>自动中止。</li>
@@ -126,7 +126,7 @@
         </ul>
       </div>
       <div class="card">
-        <h2>4. Claude 大模型接入指南（v0.4.0）</h2>
+        <h2>4. Claude 大模型接入指南</h2>
         <ul>
           <li><strong>原生 Anthropic Claude API</strong>：在后台选择 <code>Anthropic Claude API</code>，填入 <code>sk-ant-...</code>（自动写入 macOS Keychain，或配置环境变量 <code>ANTHROPIC_API_KEY</code>）。默认 L1 语义路由使用 <code>claude-haiku-4-5</code>、L2 视觉识图使用 <code>claude-sonnet-4-6</code>，支持任意 <code>claude-*</code> 模型与自定义代理 Base URL。</li>
           <li><strong>Claude Pro / Max 会员 CLI</strong>：选择 <code>Claude (claude CLI)</code> 直接复用本机已登录的官方 <code>claude</code> CLI，内置 <code>stream-json</code> 常驻进程消除重复冷启动，并自动透传 <code>--model</code> 参数。</li>
@@ -156,7 +156,7 @@
         </table>
       </div>
       <div class="card">
-        <h2>3. Shortcuts, Physical Confirm, Kill-Switch &amp; Security (v0.4.0)</h2>
+        <h2>3. Shortcuts, Physical Confirm, Kill-Switch &amp; Security</h2>
         <ul>
           <li><strong>Toggle Floating HUD</strong>: Press <code>Control + Space</code> anywhere (auto-clears MacBook notch via <code>safeAreaInsets</code>).</li>
           <li><strong>Physical Confirm &amp; Anti-Misclick</strong>: High-risk actions require clicking the native <strong>Confirm card</strong> (synthetic clicks rejected); clicks enforce a <strong>300ms Calm pointer guard</strong>; active-app changes mid-plan trigger the <strong>Envelope Fence</strong> abort.</li>
@@ -167,7 +167,7 @@
         </ul>
       </div>
       <div class="card">
-        <h2>4. Claude Model Setup (v0.4.0)</h2>
+        <h2>4. Claude Model Setup</h2>
         <ul>
           <li><strong>Native Anthropic Claude API</strong>: Select <code>Anthropic Claude API</code> in the Admin Console and enter your <code>sk-ant-...</code> key (stored in macOS Keychain, or set <code>ANTHROPIC_API_KEY</code>). Defaults to <code>claude-haiku-4-5</code> (L1 AX) and <code>claude-sonnet-4-6</code> (L2 Vision) with custom proxy Base URL support.</li>
           <li><strong>Claude Pro / Max CLI</strong>: Select <code>Claude (claude CLI)</code> to reuse your locally logged-in official <code>claude</code> CLI via warm <code>stream-json</code> sessions with automatic <code>--model</code> forwarding.</li>

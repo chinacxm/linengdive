@@ -175,6 +175,7 @@ export interface LinengDiveConfig {
   apiBaseUrl?: string;
   geminiApiKey?: string;
   anthropicApiKey?: string;
+  openaiCompatApiKey?: string;
   l1Model: string;
   l2Model: string;
   liveModel: string;

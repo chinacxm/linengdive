@@ -193,10 +193,25 @@ export class UnifiedModelProvider {
   }
 
   private resolveAnthropicApiKey(): string {
+    const legacyFallback =
+      this.config.geminiApiKey?.trim().startsWith('sk-ant-') ? this.config.geminiApiKey.trim() : '';
     return (
       this.config.anthropicApiKey?.trim() ||
-      this.config.geminiApiKey?.trim() ||
       process.env.ANTHROPIC_API_KEY?.trim() ||
+      legacyFallback ||
+      ''
+    );
+  }
+
+  private resolveOpenAICompatApiKey(): string {
+    const legacyFallback =
+      this.config.geminiApiKey && !this.config.geminiApiKey.trim().startsWith('sk-ant-')
+        ? this.config.geminiApiKey.trim()
+        : '';
+    return (
+      this.config.openaiCompatApiKey?.trim() ||
+      process.env.OPENAI_API_KEY?.trim() ||
+      legacyFallback ||
       ''
     );
   }
@@ -214,7 +229,7 @@ export class UnifiedModelProvider {
       if (this.config.apiBaseUrl?.includes('127.0.0.1') || this.config.apiBaseUrl?.includes('localhost')) {
         return true;
       }
-      return Boolean(this.config.geminiApiKey?.trim());
+      return Boolean(this.resolveOpenAICompatApiKey());
     }
     return this.gemini.hasApiKey();
   }
@@ -450,6 +465,7 @@ export class UnifiedModelProvider {
       },
       inputTokens: data.usage?.input_tokens ?? 0,
       outputTokens: data.usage?.output_tokens ?? 0,
+      modelUsed: model,
     };
   }
 
@@ -741,8 +757,9 @@ export class UnifiedModelProvider {
     tier: 'L1_AX_SEMANTIC' | 'L2_VISUAL_CU',
   ): Promise<ModelPlanResult> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (this.config.geminiApiKey) {
-      headers.Authorization = `Bearer ${this.config.geminiApiKey}`;
+    const compatKey = this.resolveOpenAICompatApiKey();
+    if (compatKey) {
+      headers.Authorization = `Bearer ${compatKey}`;
     }
     const resp = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
@@ -778,6 +795,7 @@ export class UnifiedModelProvider {
       },
       inputTokens: data.usage?.prompt_tokens ?? 0,
       outputTokens: data.usage?.completion_tokens ?? 0,
+      modelUsed: model,
     };
   }
 }

@@ -2,7 +2,7 @@
 [![CI](https://github.com/chinacxm/linengdive/actions/workflows/ci.yml/badge.svg)](https://github.com/chinacxm/linengdive/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/chinacxm/linengdive?label=release&color=1d4ed8)](https://github.com/chinacxm/linengdive/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-brightgreen.svg)](#cross-platform-support-matrix)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D22.0.0-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22.6.0-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Swift](https://img.shields.io/badge/Swift-6.0%2B-F05138.svg?logo=swift&logoColor=white)](https://www.swift.org/)
 
 # linengdive
@@ -82,9 +82,9 @@ flowchart LR
 
 | Operating System | Native Backend | Accessibility Tree | Privacy Capture | Confirm & 300ms Calm Guard | Credential Store | Release Bundle |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` lock | `AXUIElement` (masks `AXSecureTextField`) | `ScreenCaptureKit` (excludes blacklist & own HUD) | Native SwiftUI `Confirm` card + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.5.0-arm64.dmg` |
-| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter` (zero extra deps; PowerShell `-EncodedCommand` + Win32 `User32`) | **Windows UI Automation** (masks `IsPassword`) | `.NET System.Drawing` + blacklist (`1password.exe` / `keepassxc.exe` / `bitwarden.exe`) | Top-most **WinForms `Confirm` dialog** + `GetCursorPos` 300ms Calm + key/mouse release | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.5.0-win-x64.zip` |
-| **Linux (X11 / Wayland)** | `LinuxNativeAdapter` (`xdotool` / `ydotool` / `wtype`) | **AT-SPI2** (`pyatspi`, masks `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + blacklist (`keepassxc` / `1password` / `seahorse`) | Native **`zenity` / `kdialog` Confirm** (fail-closed) + X11 300ms Calm + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.5.0-linux-x64.tar.gz` |
+| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` lock | `AXUIElement` (masks `AXSecureTextField`) | `ScreenCaptureKit` (excludes blacklist & own HUD) | Native SwiftUI `Confirm` card + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.5.1-arm64.dmg` |
+| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter` (zero extra deps; PowerShell `-EncodedCommand` + Win32 `User32`) | **Windows UI Automation** (masks `IsPassword`) | `.NET System.Drawing` + blacklist (`1password.exe` / `keepassxc.exe` / `bitwarden.exe`) | Top-most **WinForms `Confirm` dialog** + `GetCursorPos` 300ms Calm + key/mouse release | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.5.1-win-x64.zip` |
+| **Linux (X11 / Wayland)** | `LinuxNativeAdapter` (`xdotool` / `ydotool` / `wtype`) | **AT-SPI2** (`pyatspi`, masks `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + blacklist (`keepassxc` / `1password` / `seahorse`) | Native **`zenity` / `kdialog` Confirm** (fail-closed) + X11 300ms Calm + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.5.1-linux-x64.tar.gz` |
 
 ---
 
@@ -105,18 +105,18 @@ flowchart LR
 
 ## Quick start
 
-Pre-built release bundles and `SHA256SUMS` are published on [GitHub Releases](https://github.com/chinacxm/linengdive/releases/latest) (requires **Node.js >= 22.0.0**).
+Pre-built release bundles and `SHA256SUMS` are published on [GitHub Releases](https://github.com/chinacxm/linengdive/releases/latest) (requires **Node.js >= 22.6.0**).
 
 ### macOS (All-in-one DMG)
 
-1. Download `linengdive-0.5.0-arm64.dmg` from [Releases](https://github.com/chinacxm/linengdive/releases/latest), drag `linengdive.app` into `/Applications`, and launch it.
+1. Download `linengdive-0.5.1-arm64.dmg` from [Releases](https://github.com/chinacxm/linengdive/releases/latest), drag `linengdive.app` into `/Applications`, and launch it.
 2. First launch opens the **4-step bilingual onboarding wizard** and auto-starts the local Admin Console at `http://127.0.0.1:38420`.
 3. Enable **Accessibility**, **Screen Recording**, and (optionally) **Microphone** under *System Settings → Privacy & Security*, then relaunch once. Press `Control + Space` anywhere to toggle the floating HUD.
 
 ### Windows 10 / 11 (Portable ZIP)
 
 ```powershell
-# 1. Extract linengdive-0.5.0-win-x64.zip and enter the folder
+# 1. Extract linengdive-0.5.1-win-x64.zip and enter the folder
 # 2. Double-click linengdive.bat, or run in PowerShell:
 .\start-linengdive.ps1
 
@@ -129,8 +129,8 @@ Automatically starts the Windows native UI Automation backend and opens `http://
 ### Linux X11 / Wayland (Portable Tarball)
 
 ```console
-tar -xzf linengdive-0.5.0-linux-x64.tar.gz
-cd linengdive-0.5.0-linux-x64
+tar -xzf linengdive-0.5.1-linux-x64.tar.gz
+cd linengdive-0.5.1-linux-x64
 
 # Install recommended desktop tools & secret storage (auto-detects apt / dnf / pacman)
 ./install-linux-deps.sh

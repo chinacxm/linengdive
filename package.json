@@ -1,6 +1,6 @@
 {
   "name": "linengdive",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "license": "MIT",
   "description": "Cross-platform (macOS / Windows / Linux) dual-brain real-time desktop control, screen guidance, Claude/Gemini/Codex/AGY model support, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
@@ -26,11 +26,16 @@
     "disconnect": "node scripts/cli.mjs disconnect",
     "test:brain": "node scripts/run-brain-tests.mjs",
     "test:hook": "node --test plugin/scripts/pre-tool-safety.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
     "test": "npm run test:brain && npm run test:hook",
     "check:plugin": "node -e \"JSON.parse(require('fs').readFileSync('plugin/plugin.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/mcp_config.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/hooks.json','utf8')); JSON.parse(require('fs').readFileSync('plugin/sidecars/desktop-daemon/sidecar.json','utf8')); console.log('All plugin JSON manifests valid.')\"",
     "install:plugin": "bash scripts/install-plugin.sh"
   },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "typescript": "^5.8.3"
+  },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.6.0"
   }
 }

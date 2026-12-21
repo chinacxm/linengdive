@@ -14,6 +14,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+      - name: Install devDependencies for typecheck
+        run: npm ci
+      - name: Run strict TypeScript static typecheck
+        run: npm run typecheck
       - name: Run Fast Brain & Safety Hook tests (Linux)
         run: npm test
       - name: Validate Antigravity plugin manifests
@@ -30,6 +35,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+      - name: Install devDependencies for typecheck
+        run: npm ci
+      - name: Run strict TypeScript static typecheck
+        run: npm run typecheck
       - name: Run Fast Brain, Windows UIA/DPAPI & Safety Hook tests
         run: npm test
       - name: Validate Antigravity plugin manifests
@@ -46,6 +56,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+      - name: Install devDependencies for typecheck
+        run: npm ci
+      - name: Run strict TypeScript static typecheck
+        run: npm run typecheck
       - name: Build Swift 6 native package
         run: swift build --package-path native
       - name: Run Swift native unit tests

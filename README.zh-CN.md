@@ -2,7 +2,7 @@
 [![CI](https://github.com/chinacxm/linengdive/actions/workflows/ci.yml/badge.svg)](https://github.com/chinacxm/linengdive/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/chinacxm/linengdive?label=release&color=1d4ed8)](https://github.com/chinacxm/linengdive/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-brightgreen.svg)](#cross-platform-support-matrix)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D22.0.0-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22.6.0-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Swift](https://img.shields.io/badge/Swift-6.0%2B-F05138.svg?logo=swift&logoColor=white)](https://www.swift.org/)
 
 # linengdive
@@ -82,9 +82,9 @@ flowchart LR
 
 | 操作系统 | 原生执行后端 | 无障碍语义树 | 隐私截屏 | 高危确认 & 300ms Calm 守卫 | 凭据加密存储 | 发行包 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` 单写者锁 | `AXUIElement`（屏蔽 `AXSecureTextField`） | `ScreenCaptureKit`（物理剔除黑名单与自身 HUD） | 原生 SwiftUI `Confirm` 浮动卡 + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.5.0-arm64.dmg` |
-| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter`（零额外依赖，PowerShell `-EncodedCommand` + Win32 `User32`） | **Windows UI Automation**（屏蔽 `IsPassword`） | `.NET System.Drawing` + 黑名单（`1password.exe` / `keepassxc.exe` / `bitwarden.exe`） | 原生置顶 **WinForms `Confirm` 对话框** + `GetCursorPos` 300ms Calm + 键鼠释放 | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.5.0-win-x64.zip` |
-| **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype`） | **AT-SPI2** (`pyatspi`，屏蔽 `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + 黑名单（`keepassxc` / `1password` / `seahorse`） | 原生 **`zenity` / `kdialog` 确认框**（Fail-Closed）+ X11 300ms Calm + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.5.0-linux-x64.tar.gz` |
+| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` 单写者锁 | `AXUIElement`（屏蔽 `AXSecureTextField`） | `ScreenCaptureKit`（物理剔除黑名单与自身 HUD） | 原生 SwiftUI `Confirm` 浮动卡 + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.5.1-arm64.dmg` |
+| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter`（零额外依赖，PowerShell `-EncodedCommand` + Win32 `User32`） | **Windows UI Automation**（屏蔽 `IsPassword`） | `.NET System.Drawing` + 黑名单（`1password.exe` / `keepassxc.exe` / `bitwarden.exe`） | 原生置顶 **WinForms `Confirm` 对话框** + `GetCursorPos` 300ms Calm + 键鼠释放 | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.5.1-win-x64.zip` |
+| **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype`） | **AT-SPI2** (`pyatspi`，屏蔽 `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + 黑名单（`keepassxc` / `1password` / `seahorse`） | 原生 **`zenity` / `kdialog` 确认框**（Fail-Closed）+ X11 300ms Calm + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.5.1-linux-x64.tar.gz` |
 
 ---
 
@@ -105,18 +105,18 @@ flowchart LR
 
 ## 快速开始 (Quick start)
 
-所有预编译发行包与校验文件均可在 [GitHub Releases](https://github.com/chinacxm/linengdive/releases/latest) 获取（运行前需要 **Node.js >= 22.0.0**）。
+所有预编译发行包与校验文件均可在 [GitHub Releases](https://github.com/chinacxm/linengdive/releases/latest) 获取（运行前需要 **Node.js >= 22.6.0**）。
 
 ### macOS (All-in-one DMG)
 
-1. 从 [Releases](https://github.com/chinacxm/linengdive/releases/latest) 下载 `linengdive-0.5.0-arm64.dmg`，挂载后将 `linengdive.app` 拖入 `/Applications` 并双击启动。
+1. 从 [Releases](https://github.com/chinacxm/linengdive/releases/latest) 下载 `linengdive-0.5.1-arm64.dmg`，挂载后将 `linengdive.app` 拖入 `/Applications` 并双击启动。
 2. 首次启动会自动弹出 **4 步中英文引导向导**，并在后台拉起本地配置中心 `http://127.0.0.1:38420`。
 3. 在「系统设置 → 隐私与安全性」按需勾选 **辅助功能（Accessibility）**、**屏幕录制（Screen Recording）** 与 **麦克风（Microphone）**，重启一次生效；任意界面按 `Control + Space` 唤起悬浮胶囊 HUD。
 
 ### Windows 10 / 11 (Portable ZIP)
 
 ```powershell
-# 1. 下载并解压 linengdive-0.5.0-win-x64.zip 后进入目录
+# 1. 下载并解压 linengdive-0.5.1-win-x64.zip 后进入目录
 # 2. 双击 linengdive.bat，或在 PowerShell 中运行：
 .\start-linengdive.ps1
 
@@ -129,8 +129,8 @@ flowchart LR
 ### Linux X11 / Wayland (Portable Tarball)
 
 ```console
-tar -xzf linengdive-0.5.0-linux-x64.tar.gz
-cd linengdive-0.5.0-linux-x64
+tar -xzf linengdive-0.5.1-linux-x64.tar.gz
+cd linengdive-0.5.1-linux-x64
 
 # 首次安装推荐的桌面自动化与加密库（apt / dnf / pacman 自动识别）
 ./install-linux-deps.sh

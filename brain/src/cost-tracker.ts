@@ -1,13 +1,43 @@
 import type { CostSummary, CostUsage, GroundingTier } from './types.ts';
 
-// Conservative reference pricing (USD per 1M tokens) for local budget metering.
-// Users should verify exact rates against their Google AI Studio / Vertex AI bill.
-const TIER_RATES: Record<GroundingTier, { inputPerM: number; outputPerM: number }> = {
+export interface TokenRate {
+  inputPerM: number;
+  outputPerM: number;
+}
+
+// Conservative default tier rates (USD per 1M tokens) when model name is unspecified.
+const TIER_RATES: Record<GroundingTier, TokenRate> = {
   L0_DIRECT: { inputPerM: 0, outputPerM: 0 },
   L1_AX_SEMANTIC: { inputPerM: 0.10, outputPerM: 0.40 },
   L2_VISUAL_CU: { inputPerM: 0.30, outputPerM: 1.20 },
   LIVE_VOICE: { inputPerM: 0.50, outputPerM: 2.00 },
 };
+
+// Model-specific reference rates (USD per 1M input / output tokens) for accurate budget circuit-breaking.
+const MODEL_RATES: Array<{ match: RegExp; rate: TokenRate }> = [
+  { match: /^(claude-opus|opus$)/i, rate: { inputPerM: 5.00, outputPerM: 25.00 } },
+  { match: /^(claude-sonnet|claude-3-[57]-sonnet|sonnet$)/i, rate: { inputPerM: 3.00, outputPerM: 15.00 } },
+  { match: /^(claude-haiku|claude-3-5-haiku|haiku$)/i, rate: { inputPerM: 1.00, outputPerM: 5.00 } },
+  { match: /gemini-.*flash-lite/i, rate: { inputPerM: 0.10, outputPerM: 0.40 } },
+  { match: /gemini-.*pro/i, rate: { inputPerM: 1.25, outputPerM: 10.00 } },
+  { match: /gemini-.*flash/i, rate: { inputPerM: 0.30, outputPerM: 1.20 } },
+  { match: /gpt-4(\.1|o)?-mini/i, rate: { inputPerM: 0.15, outputPerM: 0.60 } },
+  { match: /^gpt-(4o|4\.1|5)/i, rate: { inputPerM: 2.50, outputPerM: 10.00 } },
+  { match: /deepseek/i, rate: { inputPerM: 0.27, outputPerM: 1.10 } },
+];
+
+export function resolveModelRate(tier: GroundingTier, modelName?: string): TokenRate {
+  if (tier === 'L0_DIRECT') return TIER_RATES.L0_DIRECT;
+  const trimmed = modelName?.trim();
+  if (trimmed) {
+    for (const entry of MODEL_RATES) {
+      if (entry.match.test(trimmed)) {
+        return entry.rate;
+      }
+    }
+  }
+  return TIER_RATES[tier];
+}
 
 export class CostTracker {
   private dailyBudgetUsd: number;
@@ -23,8 +53,8 @@ export class CostTracker {
     }
   }
 
-  record(tier: GroundingTier, inputTokens: number, outputTokens: number): CostUsage {
-    const rate = TIER_RATES[tier];
+  record(tier: GroundingTier, inputTokens: number, outputTokens: number, modelName?: string): CostUsage {
+    const rate = resolveModelRate(tier, modelName);
     const estimatedUsd =
       (Math.max(0, inputTokens) / 1_000_000) * rate.inputPerM +
       (Math.max(0, outputTokens) / 1_000_000) * rate.outputPerM;

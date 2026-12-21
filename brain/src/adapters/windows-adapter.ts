@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { promisify } from 'node:util';
@@ -46,29 +46,241 @@ export async function runPowerShell(
   return stdout.trim();
 }
 
+const PERSISTENT_PS_HOST = `
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding  = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient -ErrorAction SilentlyContinue
+Add-Type -AssemblyName UIAutomationTypes -ErrorAction SilentlyContinue
+Add-Type -AssemblyName System.Drawing -ErrorAction SilentlyContinue
+Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class LDWin32 {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int idx);
+  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, int d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr e);
+}
+"@
+while (($line = [Console]::In.ReadLine()) -ne $null) {
+  if (-not $line.Trim()) { continue }
+  try {
+    $req = $line | ConvertFrom-Json
+    if ($req.env) {
+      foreach ($p in $req.env.PSObject.Properties) {
+        [Environment]::SetEnvironmentVariable($p.Name, [string]$p.Value, 'Process')
+      }
+    }
+    $code = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$req.scriptB64))
+    $out = (& ([scriptblock]::Create($code)) | Out-String).Trim()
+    $outB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($out))
+    [Console]::Out.WriteLine((@{ ok = $true; outB64 = $outB64 } | ConvertTo-Json -Compress))
+    [Console]::Out.Flush()
+  } catch {
+    $errB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($_.Exception.Message))
+    [Console]::Out.WriteLine((@{ ok = $false; errB64 = $errB64 } | ConvertTo-Json -Compress))
+    [Console]::Out.Flush()
+  }
+}
+`;
+
 /**
- * Native Windows 10/11 Desktop Adapter powered by built-in PowerShell + .NET UI Automation + Win32 User32.
- * Zero external dependencies: works out-of-the-box on Windows 10/11 with:
- * - UI Automation accessibility tree extraction (masking IsPassword fields)
- * - GDI/System.Drawing screen & active-window capture with blacklist fail-closed privacy filter
- * - 300ms Calm pre-click physical cursor-drift guard (cancels if cursor drifts >= 3px)
- * - Win32 User32 mouse/scroll synthesis + Unicode clipboard paste
- * - Native top-most WinForms Confirm card & click-through overlay highlight
+ * Long-lived warm PowerShell STA worker that compiles Win32 & UIAutomation assemblies ONCE
+ * at startup, eliminating 250-500ms cold process & `Add-Type` overhead on every desktop step.
+ */
+export class PersistentPowerShellSession {
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private buffer = '';
+  private spawnCount = 0;
+  private active: {
+    resolve: (out: string) => void;
+    reject: (err: Error) => void;
+    timer: NodeJS.Timeout;
+  } | null = null;
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly binary: string;
+  private readonly args: string[];
+
+  constructor(opts?: { binary?: string; args?: string[] }) {
+    this.binary = opts?.binary ?? process.env.LINENGDIVE_POWERSHELL ?? 'powershell.exe';
+    this.args = opts?.args ?? [
+      '-NoProfile',
+      '-NonInteractive',
+      '-STA',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-EncodedCommand',
+      encodePowerShellCommand(PERSISTENT_PS_HOST),
+    ];
+  }
+
+  getSpawnCount(): number {
+    return this.spawnCount;
+  }
+
+  private ensureSpawned(): ChildProcessWithoutNullStreams {
+    if (this.child && this.child.exitCode === null && !this.child.killed) {
+      return this.child;
+    }
+    const child = spawn(this.binary, this.args, {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    this.child = child;
+    this.spawnCount += 1;
+    this.buffer = '';
+
+    child.stdout.on('data', (chunk) => {
+      this.buffer += String(chunk);
+      let nl = this.buffer.indexOf('\n');
+      while (nl !== -1) {
+        const line = this.buffer.slice(0, nl).trim();
+        this.buffer = this.buffer.slice(nl + 1);
+        if (line && this.active) {
+          this.handleResponseLine(line);
+        }
+        nl = this.buffer.indexOf('\n');
+      }
+    });
+
+    child.once('close', (code) => {
+      this.child = null;
+      if (this.active) {
+        const cur = this.active;
+        this.active = null;
+        clearTimeout(cur.timer);
+        cur.reject(new Error(`Persistent PowerShell exited (code=${code})`));
+      }
+    });
+
+    child.once('error', (err) => {
+      this.child = null;
+      if (this.active) {
+        const cur = this.active;
+        this.active = null;
+        clearTimeout(cur.timer);
+        cur.reject(err);
+      }
+    });
+
+    return child;
+  }
+
+  private handleResponseLine(line: string): void {
+    const cur = this.active;
+    if (!cur) return;
+    try {
+      const parsed = JSON.parse(line) as { ok?: boolean; outB64?: string; errB64?: string };
+      if (typeof parsed.ok !== 'boolean') return;
+      this.active = null;
+      clearTimeout(cur.timer);
+      if (parsed.ok) {
+        const text = Buffer.from(parsed.outB64 ?? '', 'base64').toString('utf8');
+        cur.resolve(text.trim());
+      } else {
+        const msg = Buffer.from(parsed.errB64 ?? '', 'base64').toString('utf8');
+        cur.reject(new Error(msg || 'PowerShell script failed'));
+      }
+    } catch {
+      // ignore non-JSON banner lines
+    }
+  }
+
+  exec(script: string, opts: { timeoutMs?: number; env?: Record<string, string> } = {}): Promise<string> {
+    const timeoutMs = opts.timeoutMs ?? 15000;
+    const task = async (): Promise<string> => {
+      const child = this.ensureSpawned();
+      const payload = JSON.stringify({
+        scriptB64: Buffer.from(script, 'utf8').toString('base64'),
+        env: opts.env ?? {},
+      });
+      return new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (this.active) {
+            this.active = null;
+            this.close();
+            reject(new Error(`Persistent PowerShell timed out after ${timeoutMs}ms`));
+          }
+        }, timeoutMs);
+        this.active = { resolve, reject, timer };
+        child.stdin.write(payload + '\n', 'utf8', (err) => {
+          if (err && this.active) {
+            const cur = this.active;
+            this.active = null;
+            clearTimeout(cur.timer);
+            reject(err);
+          }
+        });
+      });
+    };
+    const next = this.queue.then(task, task);
+    this.queue = next.catch(() => {});
+    return next;
+  }
+
+  close(): void {
+    if (this.active) {
+      clearTimeout(this.active.timer);
+      this.active = null;
+    }
+    if (this.child) {
+      this.child.kill();
+      this.child = null;
+    }
+  }
+}
+
+/**
+ * Native Windows 10/11 Desktop Adapter powered by a warm persistent PowerShell STA session
+ * + .NET UI Automation + Win32 User32 (with graceful fallback to one-shot `runPowerShell`).
  */
 export class WindowsNativeAdapter extends EventEmitter implements NativeAdapter {
-  private readonly runner: PowerShellRunner;
+  private readonly customRunner?: PowerShellRunner;
+  private warmSession: PersistentPowerShellSession | null = null;
   private blacklist: string[];
   private language: AppLanguage;
   private aborted = false;
 
   constructor(
     config: Pick<LinengDiveConfig, 'appBlacklist' | 'language'>,
-    runner: PowerShellRunner = runPowerShell,
+    runner?: PowerShellRunner,
   ) {
     super();
     this.blacklist = [...(config.appBlacklist ?? [])];
     this.language = config.language ?? 'zh';
-    this.runner = runner;
+    this.customRunner = runner;
+  }
+
+  private async runScript(
+    script: string,
+    opts: { timeoutMs?: number; env?: Record<string, string>; forceOneShot?: boolean } = {},
+  ): Promise<string> {
+    if (this.customRunner) {
+      return this.customRunner(script, opts);
+    }
+    if (opts.forceOneShot) {
+      return runPowerShell(script, opts);
+    }
+    if (!this.warmSession) {
+      this.warmSession = new PersistentPowerShellSession();
+    }
+    try {
+      return await this.warmSession.exec(script, opts);
+    } catch {
+      this.warmSession?.close();
+      this.warmSession = null;
+      return runPowerShell(script, opts);
+    }
   }
 
   private ensureNotAborted(): void {
@@ -78,9 +290,9 @@ export class WindowsNativeAdapter extends EventEmitter implements NativeAdapter 
   }
 
   async ping(): Promise<boolean> {
-    if (process.platform !== 'win32' && this.runner === runPowerShell) return false;
+    if (process.platform !== 'win32' && !this.customRunner) return false;
     try {
-      const out = await this.runner('Write-Output "OK"', { timeoutMs: 5000 });
+      const out = await this.runScript('Write-Output "OK"', { timeoutMs: 6000 });
       return out.includes('OK');
     } catch {
       return false;
@@ -88,7 +300,6 @@ export class WindowsNativeAdapter extends EventEmitter implements NativeAdapter 
   }
 
   async getPermissions(): Promise<PermissionStatus> {
-    // Windows UI Automation & GDI capture require no TCC consent prompts
     const ok = await this.ping();
     return {
       accessibility: ok,
@@ -112,30 +323,35 @@ export class WindowsNativeAdapter extends EventEmitter implements NativeAdapter 
   async releaseHeldInputs(): Promise<void> {
     this.aborted = true;
     const script = `
-Add-Type @"
+if (-not ('LDWin32' -as [type])) {
+  Add-Type @"
 using System;
 using System.Runtime.InteropServices;
-public static class LDRelease {
-  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+public static class LDWin32 {
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, int d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr e);
 }
 "@
-[LDRelease]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
-[LDRelease]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero)
+}
+[LDWin32]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+[LDWin32]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero)
 foreach ($vk in @(0x10, 0x11, 0x12, 0x5B, 0x5C)) {
-  [LDRelease]::keybd_event([byte]$vk, 0, 0x0002, [UIntPtr]::Zero)
+  [LDWin32]::keybd_event([byte]$vk, 0, 0x0002, [UIntPtr]::Zero)
 }
 `;
-    await this.runner(script, { timeoutMs: 4000 }).catch(() => {});
+    await this.runScript(script, { timeoutMs: 4000 }).catch(() => {});
   }
 
   async getContext(): Promise<DesktopContext> {
     const start = Date.now();
     const script = `
 $ErrorActionPreference = 'SilentlyContinue'
-Add-Type -AssemblyName UIAutomationClient
-Add-Type -AssemblyName UIAutomationTypes
-Add-Type @"
+if (-not ('System.Windows.Automation.AutomationElement' -as [type])) {
+  Add-Type -AssemblyName UIAutomationClient
+  Add-Type -AssemblyName UIAutomationTypes
+}
+if (-not ('LDWin32' -as [type])) {
+  Add-Type @"
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -148,6 +364,7 @@ public static class LDWin32 {
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int idx);
 }
 "@
+}
 $hwnd = [LDWin32]::GetForegroundWindow()
 $pidOut = [uint32]0
 [void][LDWin32]::GetWindowThreadProcessId($hwnd, [ref]$pidOut)
@@ -203,7 +420,7 @@ $result = [PSCustomObject]@{
 }
 $result | ConvertTo-Json -Depth 6 -Compress
 `;
-    const raw = await this.runner(script, { timeoutMs: 12000 });
+    const raw = await this.runScript(script, { timeoutMs: 12000 });
     const parsed = JSON.parse(raw) as Omit<DesktopContext, 'extractDurationMs'>;
     return {
       ...parsed,
@@ -231,7 +448,7 @@ $result | ConvertTo-Json -Depth 6 -Compress
     const sh = activeOnly && ctx.windowFrame ? ctx.windowFrame.height : ctx.displayHeight;
 
     const script = `
-Add-Type -AssemblyName System.Drawing
+if (-not ('System.Drawing.Bitmap' -as [type])) { Add-Type -AssemblyName System.Drawing }
 $sx = [int]$env:LD_SX; $sy = [int]$env:LD_SY; $sw = [Math]::Max(1, [int]$env:LD_SW); $sh = [Math]::Max(1, [int]$env:LD_SH)
 $maxDim = [int]$env:LD_MAXDIM
 $bmp = New-Object System.Drawing.Bitmap($sw, $sh)
@@ -260,7 +477,7 @@ $bytes = $ms.ToArray()
 $ms.Dispose()
 [PSCustomObject]@{ width = $tw; height = $th; b64 = [Convert]::ToBase64String($bytes) } | ConvertTo-Json -Compress
 `;
-    const raw = await this.runner(script, {
+    const raw = await this.runScript(script, {
       timeoutMs: 12000,
       env: {
         LD_SX: String(sx),
@@ -292,7 +509,8 @@ $ms.Dispose()
   ): Promise<void> {
     this.ensureNotAborted();
     const script = `
-Add-Type @"
+if (-not ('LDClick' -as [type])) {
+  Add-Type @"
 using System;
 using System.Runtime.InteropServices;
 public static class LDClick {
@@ -302,6 +520,7 @@ public static class LDClick {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
 }
 "@
+}
 $calm = [int]$env:LD_CALM_MS
 if ($calm -gt 0) {
   $p0 = New-Object LDClick+POINT
@@ -313,7 +532,7 @@ if ($calm -gt 0) {
     $dist = [Math]::Sqrt([Math]::Pow($p1.X - $p0.X, 2) + [Math]::Pow($p1.Y - $p0.Y, 2))
     if ($dist -ge 3.0) {
       Write-Output "CALM_ABORT"
-      exit 0
+      return
     }
     Start-Sleep -Milliseconds 15
   }
@@ -330,7 +549,7 @@ for ($i = 0; $i -lt $cnt; $i++) {
 }
 Write-Output "OK"
 `;
-    const out = await this.runner(script, {
+    const out = await this.runScript(script, {
       timeoutMs: Math.max(5000, calmMs + 4000),
       env: {
         LD_X: String(Math.round(x)),
@@ -351,31 +570,33 @@ Write-Output "OK"
     this.ensureNotAborted();
     const b64 = Buffer.from(text, 'utf8').toString('base64');
     const script = `
-Add-Type -AssemblyName System.Windows.Forms
+if (-not ('System.Windows.Forms.Clipboard' -as [type])) { Add-Type -AssemblyName System.Windows.Forms }
 $bytes = [Convert]::FromBase64String($env:LD_TEXT_B64)
 $txt = [System.Text.Encoding]::UTF8.GetString($bytes)
 [System.Windows.Forms.Clipboard]::SetText($txt)
 Start-Sleep -Milliseconds 30
 [System.Windows.Forms.SendKeys]::SendWait('^v')
 `;
-    await this.runner(script, { timeoutMs: 8000, env: { LD_TEXT_B64: b64 } });
+    await this.runScript(script, { timeoutMs: 8000, env: { LD_TEXT_B64: b64 } });
   }
 
   async scroll(deltaY: number, deltaX = 0): Promise<void> {
     this.ensureNotAborted();
     const script = `
-Add-Type @"
+if (-not ('LDScroll' -as [type])) {
+  Add-Type @"
 using System;
 using System.Runtime.InteropServices;
 public static class LDScroll {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, int d, UIntPtr e);
 }
 "@
+}
 $dy = [int]$env:LD_DY; $dx = [int]$env:LD_DX
 if ($dy -ne 0) { [LDScroll]::mouse_event(0x0800, 0, 0, $dy, [UIntPtr]::Zero) }
 if ($dx -ne 0) { [LDScroll]::mouse_event(0x1000, 0, 0, $dx, [UIntPtr]::Zero) }
 `;
-    await this.runner(script, {
+    await this.runScript(script, {
       timeoutMs: 5000,
       env: { LD_DY: String(Math.round(deltaY)), LD_DX: String(Math.round(deltaX)) },
     });
@@ -386,8 +607,10 @@ if ($dx -ne 0) { [LDScroll]::mouse_event(0x1000, 0, 0, $dx, [UIntPtr]::Zero) }
     const okLabel = this.language === 'en' ? 'Confirm' : '确认执行';
     const cancelLabel = this.language === 'en' ? 'Cancel' : '取消';
     const script = `
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
+if (-not ('System.Windows.Forms.Form' -as [type])) {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+}
 $form = New-Object System.Windows.Forms.Form
 $form.Text = $env:LD_TITLE
 $form.Width = 420; $form.Height = 200
@@ -416,7 +639,7 @@ $timer.Stop()
 if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output "APPROVED" } else { Write-Output "DENIED" }
 `;
     try {
-      const out = await this.runner(script, {
+      const out = await this.runScript(script, {
         timeoutMs: (Math.max(5, timeoutSec) + 5) * 1000,
         env: {
           LD_TITLE: title,
@@ -435,7 +658,6 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output "APPROVED" 
 
   async drawOverlay(annotation: OverlayAnnotation): Promise<void> {
     if (annotation.kind === 'clear' || !annotation.rect) return;
-    // Non-blocking lightweight transparent highlight frame on Windows
     const script = `
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -459,8 +681,10 @@ $t.Add_Tick({ $t.Stop(); $form.Close() })
 $t.Start()
 [void]$form.ShowDialog()
 `;
-    void this.runner(script, {
+    // Run modal overlay window asynchronously in background one-shot so it doesn't block the warm UIA worker
+    void this.runScript(script, {
       timeoutMs: 8000,
+      forceOneShot: true,
       env: {
         LD_X: String(Math.round(annotation.rect.x)),
         LD_Y: String(Math.round(annotation.rect.y)),
@@ -476,6 +700,8 @@ $t.Start()
   }
 
   close(): void {
+    this.warmSession?.close();
+    this.warmSession = null;
     this.removeAllListeners();
   }
 }

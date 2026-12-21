@@ -1,12 +1,12 @@
 {
   "display_name": "linengdive Desktop Daemon",
-  "description": "Runs the linengdive macOS native companion daemon (HUD, Overlay, AXUIElement, ScreenCaptureKit, CGEventTap kill-switch) when available.",
-  "command": "bash",
+  "description": "Runs the cross-platform linengdive Fast Brain & local Admin Console daemon (macOS Swift 6 / Windows UIA / Linux X11 & Wayland).",
+  "command": "node",
   "args": [
-    "${PLUGIN_ROOT}/scripts/run-daemon.sh"
+    "${PLUGIN_ROOT}/scripts/run-daemon.mjs"
   ],
   "restart_policy": "on-failure",
   "env": {
-    "LINENGDIVE_SOCKET": "/tmp/linengdive.sock"
+    "LINENGDIVE_DATA_DIR": "${PLUGIN_DATA}"
   }
 }

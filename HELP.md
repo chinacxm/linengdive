@@ -1,22 +1,22 @@
 # linengdive 使用帮助手册
 
-**linengdive v0.5.0** 是一款**全面支持 macOS、Windows 10/11 与 Linux（X11 / Wayland）**的双脑混合桌面实时操控软件：对标 ChatGPT Skydive、Freefall 与 DeskDive，支持 **原生 Anthropic Claude API（Haiku 4.5 / Sonnet 4.6 / Opus 4.6）**、**Codex / Gemini / Antigravity / Claude 会员 CLI（`agy`/`claude` 支持 `stream-json` 常驻零冷启）**、原生 Confirm 物理确认卡、300ms Calm 点击前防手抖守卫、Observation Envelope 防错点围栏与全平台系统级凭据加密。
+**linengdive v0.5.1** 是一款**全面支持 macOS、Windows 10/11 与 Linux（X11 / Wayland）**的双脑混合桌面实时操控软件：对标 ChatGPT Skydive、Freefall 与 DeskDive，支持 **原生 Anthropic Claude API（Haiku 4.5 / Sonnet 4.6 / Opus 4.6）**、**Codex / Gemini / Antigravity / Claude 会员 CLI（`agy`/`claude` 支持 `stream-json` 常驻零冷启）**、原生 Confirm 物理确认卡、300ms Calm 点击前防手抖守卫、Observation Envelope 防错点围栏与全平台多槽位系统级凭据加密。
 
 ---
 
 ## 1. 跨平台快速上手（macOS / Windows / Linux）
 
 ### 1.1 macOS（Apple Silicon / macOS 14+）
-1. 下载并挂载 `linengdive-0.5.0-arm64.dmg`，将 `linengdive.app` 拖入「应用程序」双击启动（首次自动弹出 4 步引导向导，并拉起本地后台 `http://127.0.0.1:38420`）。
+1. 下载并挂载 `linengdive-0.5.1-arm64.dmg`，将 `linengdive.app` 拖入「应用程序」双击启动（首次自动弹出 4 步引导向导，并拉起本地后台 `http://127.0.0.1:38420`）。
 2. 在「系统设置 → 隐私与安全性」勾选 **辅助功能**、**屏幕录制**（以及按需勾选 **麦克风**），勾选后重启一次生效。
 
-### 1.2 Windows 10 / 11（零第三方依赖）
-1. 安装 Node.js 22+（https://nodejs.org/），解压 `linengdive-0.5.0-win-x64.zip`。
-2. 双击 **`linengdive.bat`**（或在终端执行 `.\start-linengdive.ps1` / `npm start`），自动启动 Windows 原生适配器（内置 PowerShell + .NET **UI Automation** + Win32 `User32`）并打开本地后台 `http://127.0.0.1:38420`。
-3. API Key 自动使用 **Windows DPAPI (`ProtectedData`)** 绑定当前 Windows 用户加密落盘，无需手动配置隐私权限弹窗。
+### 1.2 Windows 10 / 11（零第三方依赖 · 常驻热进程加速）
+1. 安装 Node.js 22.6+（https://nodejs.org/），解压 `linengdive-0.5.1-win-x64.zip`。
+2. 双击 **`linengdive.bat`**（或在终端执行 `.\start-linengdive.ps1` / `npm start`），自动启动 Windows 原生适配器（常驻 PowerShell STA Worker + .NET **UI Automation** + Win32 `User32`）并打开本地后台 `http://127.0.0.1:38420`。
+3. 各提供方 API Key 自动按独立槽位使用 **Windows DPAPI (`ProtectedData`)** 绑定当前 Windows 用户加密落盘。
 
 ### 1.3 Linux（Ubuntu / Debian / Fedora / Arch，支持 X11 与 Wayland）
-1. 安装 Node.js 22+，解压 `linengdive-0.5.0-linux-x64.tar.gz`。
+1. 安装 Node.js 22.6+，解压 `linengdive-0.5.1-linux-x64.tar.gz`。
 2. 首次运行 **`./install-linux-deps.sh`** 安装推荐系统工具（X11：`xdotool x11-utils scrot zenity libnotify-bin libsecret-tools python3-pyatspi`；Wayland 可用 `ydotool wtype grim`）。
 3. 运行 **`./linengdive.sh`**（或 `npm start`）启动并自动打开 `http://127.0.0.1:38420`；密钥优先存入 **Linux Secret Service (`secret-tool`)**。
 
@@ -48,7 +48,7 @@
   1. **物理晃动鼠标**（位移 > 15px 自动识别非合成事件并立即停止，同步打断 AI 语音播报）；
   2. **连按两次 `Esc`**；
   3. 点击顶部悬浮胶囊红色 **Stop** 按钮或菜单栏 **「急停并清空标注」**。
-- **高危操作物理确认与防误点（v0.4.0）**：
+- **高危操作物理确认与防误点**：
   - 涉及删除/发送/发布/支付/密码的操作在 `act` 模式下弹出 **原生桌面 `Confirm` 浮动确认卡**，仅接受用户真实物理鼠标点击确认（合成点击与外部 MCP 调用无法代点）。
   - **300ms Calm 指针静止守卫**：每次真实点击前检测指针静止 300ms（物理移动 ≥ 3px 立即取消点击，礼让人类操作）；急停时自动释放按住的修饰键与鼠标键。
   - **Observation Envelope 坐标围栏**：若模型思考期间前台应用发生切换（`bundleId` 变化），自动中止执行防止点错窗口。
@@ -62,7 +62,7 @@
 
 ---
 
-## 3.5 Live 实时语音控制（v0.2.0）
+## 3.5 Live 实时语音控制（macOS）
 
 - 点击悬浮胶囊顶部的 **麦克风图标** 即可一键开启/关闭实时语音（需配置 `GEMINI_API_KEY`）。
 - 底层采用 **16kHz PCM + 本地能量 VAD 采音**（静默不推流、不空转烧费）与 **24kHz PCM 扬声器实时播报**；随时开口打断或触发急停可瞬间清空播报队列。
@@ -85,7 +85,7 @@
 
 - **Per-App Notes（单应用专属记忆）**：在后台「4. Per-App Notes」中为特定应用（如 `Mail`、`Safari`、`Figma`）添加专属规则。仅当该应用处于前台时生效，永不绕过安全确认。
 - **录制与复用 Skill**：通过 MCP 工具 `desktop_list_skills` / `desktop_replay_skill` 或后台「已编译 Skill」一键回放常见桌面流程。
-- **一键体检与多宿主接入（v0.4.0 CLI）**：
+- **一键体检与多宿主接入（CLI）**：
   - 环境体检：`npm run doctor` 或 `npm run doctor -- --json`（检查 Node、Native 二进制、Socket `0700`、各 CLI 的 `stream-json`/ACP 能力、已接入宿主）。
   - 一键接入/断开 MCP 宿主（不覆盖已有配置）：
     ```bash

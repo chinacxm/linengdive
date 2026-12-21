@@ -354,7 +354,7 @@ export class LinengDiveEngine {
           this.costTracker.record('L1_AX_SEMANTIC', 0, 0);
         } else if (this.provider.isConfigured()) {
           const planned = await this.provider.planFromAX(goal, context.appName, context.axNodes, notes, history);
-          this.costTracker.record('L1_AX_SEMANTIC', planned.inputTokens, planned.outputTokens);
+          this.costTracker.record('L1_AX_SEMANTIC', planned.inputTokens, planned.outputTokens, planned.modelUsed);
           action = planned.action;
         } else {
           return {
@@ -392,7 +392,7 @@ export class LinengDiveEngine {
         const frame = await this.adapter.captureFrame({ activeWindowOnly });
         this.frameDiff.check(frame.frameHash);
         const planned = await this.provider.planFromScreenshot(goal, context.appName, frame, notes, history);
-        this.costTracker.record('L2_VISUAL_CU', planned.inputTokens, planned.outputTokens);
+        this.costTracker.record('L2_VISUAL_CU', planned.inputTokens, planned.outputTokens, planned.modelUsed);
         action = { ...planned.action };
         // Rescale visual model coordinates from downsampled/cropped frame back to logical screen space
         if (action.x !== undefined && action.y !== undefined) {

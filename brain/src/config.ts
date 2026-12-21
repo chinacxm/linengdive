@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readApiKeyFromKeychain, writeApiKeyToKeychain } from './keychain.ts';
+import { readProviderKeyFromVault, writeApiKeyToKeychain } from './keychain.ts';
 import type { LinengDiveConfig } from './types.ts';
 
 export const DEFAULT_CONFIG: LinengDiveConfig = {
@@ -21,6 +21,7 @@ export const DEFAULT_CONFIG: LinengDiveConfig = {
   apiBaseUrl: process.env.LINENGDIVE_API_BASE_URL || '',
   geminiApiKey: process.env.GEMINI_API_KEY,
   anthropicApiKey: process.env.ANTHROPIC_API_KEY,
+  openaiCompatApiKey: process.env.OPENAI_API_KEY,
   l1Model: 'gemini-3.5-flash-lite',
   l2Model: 'gemini-3.6-flash',
   liveModel: 'gemini-2.5-flash-native-audio-preview',
@@ -57,7 +58,8 @@ export const DEFAULT_CONFIG: LinengDiveConfig = {
 };
 
 export function loadConfig(overrides: Partial<LinengDiveConfig> = {}): LinengDiveConfig {
-  const configPath = path.join(DEFAULT_CONFIG.dataDir, 'config.json');
+  const dataDir = overrides.dataDir ?? DEFAULT_CONFIG.dataDir;
+  const configPath = path.join(dataDir, 'config.json');
   let fileConfig: Partial<LinengDiveConfig> = {};
   try {
     if (fs.existsSync(configPath)) {
@@ -66,44 +68,56 @@ export function loadConfig(overrides: Partial<LinengDiveConfig> = {}): LinengDiv
   } catch {
     fileConfig = {};
   }
-  const resolvedProvider = overrides.provider ?? fileConfig.provider ?? DEFAULT_CONFIG.provider;
-  const keychainKey = readApiKeyFromKeychain();
+
   return {
     ...DEFAULT_CONFIG,
     ...fileConfig,
     ...overrides,
     geminiApiKey:
-      overrides.geminiApiKey ??
-      process.env.GEMINI_API_KEY ??
-      keychainKey ??
-      fileConfig.geminiApiKey,
+      overrides.geminiApiKey !== undefined
+        ? overrides.geminiApiKey
+        : (process.env.GEMINI_API_KEY ??
+          readProviderKeyFromVault('gemini') ??
+          fileConfig.geminiApiKey),
     anthropicApiKey:
-      overrides.anthropicApiKey ??
-      process.env.ANTHROPIC_API_KEY ??
-      (resolvedProvider === 'anthropic' ? (overrides.geminiApiKey ?? keychainKey) : undefined) ??
-      fileConfig.anthropicApiKey,
+      overrides.anthropicApiKey !== undefined
+        ? overrides.anthropicApiKey
+        : (process.env.ANTHROPIC_API_KEY ??
+          readProviderKeyFromVault('anthropic') ??
+          fileConfig.anthropicApiKey),
+    openaiCompatApiKey:
+      overrides.openaiCompatApiKey !== undefined
+        ? overrides.openaiCompatApiKey
+        : (process.env.OPENAI_API_KEY ??
+          readProviderKeyFromVault('openai_compat') ??
+          fileConfig.openaiCompatApiKey),
   };
 }
 
 export function saveConfig(config: LinengDiveConfig): void {
   fs.mkdirSync(config.dataDir, { recursive: true });
   const persisted = { ...config };
-  // Store API key in macOS Keychain instead of plaintext config.json whenever possible
-  const activeKey =
-    persisted.provider === 'anthropic'
-      ? (persisted.anthropicApiKey || persisted.geminiApiKey)
-      : (persisted.geminiApiKey || persisted.anthropicApiKey);
-  if (activeKey) {
-    const storedInKeychain = writeApiKeyToKeychain(activeKey);
-    if (
-      storedInKeychain ||
-      (process.env.GEMINI_API_KEY && persisted.geminiApiKey === process.env.GEMINI_API_KEY) ||
-      (process.env.ANTHROPIC_API_KEY && persisted.anthropicApiKey === process.env.ANTHROPIC_API_KEY)
-    ) {
+
+  // Persist each provider's API key into its own isolated OS vault slot (never overwrite another provider's key)
+  if (persisted.geminiApiKey) {
+    const stored = writeApiKeyToKeychain(persisted.geminiApiKey, 'gemini');
+    if (stored || (process.env.GEMINI_API_KEY && persisted.geminiApiKey === process.env.GEMINI_API_KEY)) {
       delete persisted.geminiApiKey;
+    }
+  }
+  if (persisted.anthropicApiKey) {
+    const stored = writeApiKeyToKeychain(persisted.anthropicApiKey, 'anthropic');
+    if (stored || (process.env.ANTHROPIC_API_KEY && persisted.anthropicApiKey === process.env.ANTHROPIC_API_KEY)) {
       delete persisted.anthropicApiKey;
     }
   }
+  if (persisted.openaiCompatApiKey) {
+    const stored = writeApiKeyToKeychain(persisted.openaiCompatApiKey, 'openai_compat');
+    if (stored || (process.env.OPENAI_API_KEY && persisted.openaiCompatApiKey === process.env.OPENAI_API_KEY)) {
+      delete persisted.openaiCompatApiKey;
+    }
+  }
+
   fs.writeFileSync(
     path.join(config.dataDir, 'config.json'),
     JSON.stringify(persisted, null, 2),

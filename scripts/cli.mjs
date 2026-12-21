@@ -256,17 +256,18 @@ function runDoctor(asJson) {
     };
   }
 
-  const nodeMajor = Number(process.versions.node.split('.')[0] || 0);
+  const [nodeMajor, nodeMinor] = process.versions.node.split('.').map((n) => Number(n || 0));
+  const nodeOk = nodeMajor > 22 || (nodeMajor === 22 && nodeMinor >= 6);
   const report = {
     name: 'linengdive',
     version: VERSION,
-    ok: nodeMajor >= 22,
+    ok: nodeOk,
     supportedPlatforms: ['darwin', 'win32', 'linux'],
     runtime: {
       platform: process.platform,
       arch: process.arch,
       nodeVersion: process.version,
-      nodeOk: nodeMajor >= 22,
+      nodeOk,
     },
     native: nativeInfo,
     providers: {
@@ -290,7 +291,7 @@ function runDoctor(asJson) {
   }
 
   console.log(`linengdive doctor v${VERSION}`);
-  console.log(`  Runtime : ${report.runtime.platform}/${report.runtime.arch} · Node ${report.runtime.nodeVersion} (${report.runtime.nodeOk ? 'OK' : 'NEED >=22'})`);
+  console.log(`  Runtime : ${report.runtime.platform}/${report.runtime.arch} · Node ${report.runtime.nodeVersion} (${report.runtime.nodeOk ? 'OK' : 'NEED >=22.6.0'})`);
   console.log(`  Backend : ${nativeInfo.adapterBackend} · Secrets: ${nativeInfo.credentialStore}`);
   console.log(`  Native  : ${nativeInfo.binaryPath ? `OK (${nativeInfo.binaryPath})` : 'Missing platform backend tools'}`);
   if (nativeInfo.socketPath) {

@@ -5,6 +5,7 @@ export interface ModelPlanResult {
   action: DesktopAction;
   inputTokens: number;
   outputTokens: number;
+  modelUsed?: string;
 }
 
 /**
@@ -175,6 +176,7 @@ export class GeminiClient {
       action,
       inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
       outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
+      modelUsed: model,
     };
   }
 }

@@ -1,10 +1,9 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { resolveBinaryPath } from '../provider.ts';
 import type {
   AppLanguage,
@@ -17,22 +16,58 @@ import type {
   PermissionStatus,
 } from '../types.ts';
 
-const execFileAsync = promisify(execFile);
-
 export interface LinuxCommandRunner {
   (binary: string, args: string[], opts?: { timeoutMs?: number; input?: string }): Promise<{ stdout: string; stderr: string }>;
 }
 
-export async function defaultLinuxRunner(
+export function defaultLinuxRunner(
   binary: string,
   args: string[],
   opts: { timeoutMs?: number; input?: string } = {},
 ): Promise<{ stdout: string; stderr: string }> {
-  const { stdout, stderr } = await execFileAsync(binary, args, {
-    timeout: opts.timeoutMs ?? 10000,
-    maxBuffer: 20 * 1024 * 1024,
+  return new Promise((resolve, reject) => {
+    const hasInput = typeof opts.input === 'string';
+    const child = spawn(binary, args, {
+      stdio: [hasInput ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    let finished = false;
+    const timeoutMs = opts.timeoutMs ?? 10000;
+    const timer = setTimeout(() => {
+      if (!finished) {
+        finished = true;
+        child.kill('SIGTERM');
+        reject(new Error(`Linux command timed out after ${timeoutMs}ms: ${binary}`));
+      }
+    }, timeoutMs);
+
+    child.stdout?.on('data', (d) => { stdout += String(d); });
+    child.stderr?.on('data', (d) => { stderr += String(d); });
+    child.once('error', (err) => {
+      if (!finished) {
+        finished = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    });
+    child.once('close', (code) => {
+      if (!finished) {
+        finished = true;
+        clearTimeout(timer);
+        if (code !== 0) {
+          reject(new Error(`${path.basename(binary)} exited with code ${code}: ${stderr.trim() || stdout.trim()}`));
+        } else {
+          resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
+        }
+      }
+    });
+
+    if (hasInput && child.stdin) {
+      child.stdin.write(opts.input!, 'utf8');
+      child.stdin.end();
+    }
   });
-  return { stdout: String(stdout ?? '').trim(), stderr: String(stderr ?? '').trim() };
 }
 
 export interface LinuxCapabilities {
@@ -89,7 +124,8 @@ export function detectLinuxCapabilities(env: NodeJS.ProcessEnv = process.env): L
  * - Active window & AT-SPI2 accessibility tree extraction (masking password fields)
  * - Fail-closed privacy blacklist screen capture via grim / scrot / maim / import / gnome-screenshot
  * - 300ms Calm pre-click physical pointer-drift guard via xdotool getmouselocation
- * - Mouse/keyboard synthesis via xdotool / ydotool / wtype + Unicode clipboard paste
+ * - Mouse/keyboard synthesis via xdotool / ydotool / wtype + Unicode/CJK clipboard paste (wl-copy / xclip)
+ * - Wayland scroll fallback via ydotool mousemove --wheel
  * - Native physical Confirm dialog via zenity / kdialog (fail-closed if unavailable)
  * - Coaching notifications via notify-send
  */
@@ -380,10 +416,32 @@ print(json.dumps(out))
 
   async typeText(text: string): Promise<void> {
     this.ensureNotAborted();
-    if (this.caps.sessionType === 'wayland' && this.caps.wtype) {
-      await this.runner(this.caps.wtype, ['--', text]);
+    const hasNonAscii = !/^[\x20-\x7E]*$/.test(text);
+
+    // Wayland CJK/Unicode clipboard paste via wl-copy + Ctrl+V
+    if (this.caps.sessionType === 'wayland') {
+      if (hasNonAscii && this.caps.wlCopy && (this.caps.wtype || this.caps.ydotool)) {
+        await this.runner(this.caps.wlCopy, [], { input: text });
+        if (this.caps.wtype) {
+          await this.runner(this.caps.wtype, ['-M', 'ctrl', '-k', 'v', '-m', 'ctrl']);
+        } else if (this.caps.ydotool) {
+          await this.runner(this.caps.ydotool, ['key', '29:1', '47:1', '47:0', '29:0']);
+        }
+        return;
+      }
+      if (this.caps.wtype) {
+        await this.runner(this.caps.wtype, ['--', text]);
+        return;
+      }
+    }
+
+    // X11 CJK/Unicode clipboard paste via xclip + xdotool key ctrl+v
+    if (this.caps.sessionType === 'x11' && hasNonAscii && this.caps.xclip && this.caps.xdotool) {
+      await this.runner(this.caps.xclip, ['-selection', 'clipboard'], { input: text });
+      await this.runner(this.caps.xdotool, ['key', '--clearmodifiers', 'ctrl+v']);
       return;
     }
+
     if (this.caps.xdotool) {
       await this.runner(this.caps.xdotool, ['type', '--clearmodifiers', '--delay', '12', '--', text]);
       return;
@@ -392,12 +450,12 @@ print(json.dumps(out))
       await this.runner(this.caps.ydotool, ['type', '--', text]);
       return;
     }
-    throw new Error('No Linux typing tool found (install xdotool, wtype, or ydotool).');
+    throw new Error('No Linux typing tool found (install xdotool/xclip, wtype/wl-copy, or ydotool).');
   }
 
   async scroll(deltaY: number, deltaX = 0): Promise<void> {
     this.ensureNotAborted();
-    if (this.caps.xdotool) {
+    if (this.caps.sessionType === 'x11' && this.caps.xdotool) {
       if (deltaY !== 0) {
         const btn = deltaY > 0 ? '4' : '5';
         const steps = Math.max(1, Math.min(10, Math.round(Math.abs(deltaY) / 40)));
@@ -410,7 +468,15 @@ print(json.dumps(out))
       }
       return;
     }
-    throw new Error('Linux scroll requires xdotool (X11).');
+    if (this.caps.ydotool) {
+      const stepsY = deltaY === 0 ? 0 : Math.sign(deltaY) * Math.max(1, Math.min(10, Math.round(Math.abs(deltaY) / 40)));
+      const stepsX = deltaX === 0 ? 0 : Math.sign(deltaX) * Math.max(1, Math.min(10, Math.round(Math.abs(deltaX) / 40)));
+      if (stepsY !== 0 || stepsX !== 0) {
+        await this.runner(this.caps.ydotool, ['mousemove', '--wheel', '-x', String(stepsX), '-y', String(stepsY)]);
+      }
+      return;
+    }
+    throw new Error('Linux scroll requires xdotool (X11) or ydotool (Wayland).');
   }
 
   async requestConfirm(intent: string, reason: string, timeoutSec = 30): Promise<boolean> {

@@ -4,11 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 
 const SERVICE_NAME = 'com.linengdive.api-key';
-const ACCOUNT_NAME = 'default';
 
-function getWindowsDpapiPath(): string {
+export type CredentialSlot = 'gemini' | 'anthropic' | 'openai_compat' | 'default';
+
+function getWindowsDpapiPath(slot: CredentialSlot = 'default'): string {
   const base = process.env.LOCALAPPDATA || path.join(os.homedir(), '.linengdive');
-  return path.join(base, 'linengdive', 'api-key.dpapi');
+  const fileName = slot === 'default' ? 'api-key.dpapi' : `api-key-${slot}.dpapi`;
+  return path.join(base, 'linengdive', fileName);
 }
 
 function hasLinuxSecretTool(): boolean {
@@ -31,10 +33,10 @@ export function getCredentialStoreName(platform: NodeJS.Platform = process.platf
 }
 
 /**
- * Cross-platform OS credential store helper (no shell interpolation):
- * - macOS: Login Keychain via /usr/bin/security
- * - Windows: DPAPI CurrentUser encryption via .NET ProtectedData
- * - Linux: libsecret / GNOME Keyring / KWallet via `secret-tool`
+ * Cross-platform OS credential store helper (multi-slot per provider, zero shell interpolation):
+ * - macOS: Login Keychain via /usr/bin/security (`account = slot`)
+ * - Windows: DPAPI CurrentUser encryption via .NET ProtectedData (`api-key-<slot>.dpapi`)
+ * - Linux: libsecret / GNOME Keyring / KWallet via `secret-tool` (`account = slot`)
  */
 export function isKeychainSupported(platform: NodeJS.Platform = process.platform): boolean {
   if (platform === 'darwin') return true;
@@ -43,12 +45,12 @@ export function isKeychainSupported(platform: NodeJS.Platform = process.platform
   return false;
 }
 
-export function readApiKeyFromKeychain(): string | undefined {
+export function readApiKeyFromKeychain(slot: CredentialSlot = 'default'): string | undefined {
   if (process.platform === 'darwin') {
     try {
       const out = execFileSync(
         '/usr/bin/security',
-        ['find-generic-password', '-s', SERVICE_NAME, '-a', ACCOUNT_NAME, '-w'],
+        ['find-generic-password', '-s', SERVICE_NAME, '-a', slot, '-w'],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 },
       ).trim();
       return out || undefined;
@@ -58,7 +60,7 @@ export function readApiKeyFromKeychain(): string | undefined {
   }
 
   if (process.platform === 'win32') {
-    const dpapiPath = getWindowsDpapiPath();
+    const dpapiPath = getWindowsDpapiPath(slot);
     if (!fs.existsSync(dpapiPath)) return undefined;
     try {
       const ps = `
@@ -89,7 +91,7 @@ $dec = [System.Security.Cryptography.ProtectedData]::Unprotect($enc, $null, [Sys
     try {
       const out = execFileSync(
         'secret-tool',
-        ['lookup', 'service', SERVICE_NAME, 'account', ACCOUNT_NAME],
+        ['lookup', 'service', SERVICE_NAME, 'account', slot],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 },
       ).trim();
       return out || undefined;
@@ -101,7 +103,28 @@ $dec = [System.Security.Cryptography.ProtectedData]::Unprotect($enc, $null, [Sys
   return undefined;
 }
 
-export function writeApiKeyToKeychain(secret: string): boolean {
+/**
+ * Reads a provider-specific key slot with safe legacy `'default'` fallback
+ * that never cross-contaminates Anthropic (`sk-ant-`), Gemini (`AIza`), and OpenAI (`sk-`) keys.
+ */
+export function readProviderKeyFromVault(slot: 'gemini' | 'anthropic' | 'openai_compat'): string | undefined {
+  const direct = readApiKeyFromKeychain(slot);
+  if (direct) return direct;
+
+  const legacy = readApiKeyFromKeychain('default');
+  if (!legacy) return undefined;
+
+  if (slot === 'anthropic') {
+    return legacy.startsWith('sk-ant-') ? legacy : undefined;
+  }
+  if (slot === 'openai_compat') {
+    return legacy.startsWith('sk-') && !legacy.startsWith('sk-ant-') ? legacy : undefined;
+  }
+  // gemini slot: never return an Anthropic sk-ant- key
+  return legacy.startsWith('sk-ant-') ? undefined : legacy;
+}
+
+export function writeApiKeyToKeychain(secret: string, slot: CredentialSlot = 'default'): boolean {
   const trimmed = secret.trim();
   if (!trimmed) return false;
 
@@ -109,7 +132,7 @@ export function writeApiKeyToKeychain(secret: string): boolean {
     try {
       execFileSync(
         '/usr/bin/security',
-        ['add-generic-password', '-U', '-s', SERVICE_NAME, '-a', ACCOUNT_NAME, '-w', trimmed],
+        ['add-generic-password', '-U', '-s', SERVICE_NAME, '-a', slot, '-w', trimmed],
         { stdio: ['ignore', 'ignore', 'ignore'], timeout: 3000 },
       );
       return true;
@@ -120,7 +143,7 @@ export function writeApiKeyToKeychain(secret: string): boolean {
 
   if (process.platform === 'win32') {
     try {
-      const dpapiPath = getWindowsDpapiPath();
+      const dpapiPath = getWindowsDpapiPath(slot);
       fs.mkdirSync(path.dirname(dpapiPath), { recursive: true });
       const ps = `
 Add-Type -AssemblyName System.Security
@@ -153,7 +176,7 @@ $enc = [System.Security.Cryptography.ProtectedData]::Protect($raw, $null, [Syste
     try {
       execFileSync(
         'secret-tool',
-        ['store', '--label=linengdive API Key', 'service', SERVICE_NAME, 'account', ACCOUNT_NAME],
+        ['store', `--label=linengdive API Key (${slot})`, 'service', SERVICE_NAME, 'account', slot],
         { input: trimmed, stdio: ['pipe', 'ignore', 'ignore'], timeout: 3000 },
       );
       return true;
@@ -165,12 +188,12 @@ $enc = [System.Security.Cryptography.ProtectedData]::Protect($raw, $null, [Syste
   return false;
 }
 
-export function deleteApiKeyFromKeychain(): boolean {
+export function deleteApiKeyFromKeychain(slot: CredentialSlot = 'default'): boolean {
   if (process.platform === 'darwin') {
     try {
       execFileSync(
         '/usr/bin/security',
-        ['delete-generic-password', '-s', SERVICE_NAME, '-a', ACCOUNT_NAME],
+        ['delete-generic-password', '-s', SERVICE_NAME, '-a', slot],
         { stdio: ['ignore', 'ignore', 'ignore'], timeout: 3000 },
       );
       return true;
@@ -181,7 +204,7 @@ export function deleteApiKeyFromKeychain(): boolean {
 
   if (process.platform === 'win32') {
     try {
-      const dpapiPath = getWindowsDpapiPath();
+      const dpapiPath = getWindowsDpapiPath(slot);
       if (fs.existsSync(dpapiPath)) fs.rmSync(dpapiPath, { force: true });
       return true;
     } catch {
@@ -193,7 +216,7 @@ export function deleteApiKeyFromKeychain(): boolean {
     try {
       execFileSync(
         'secret-tool',
-        ['clear', 'service', SERVICE_NAME, 'account', ACCOUNT_NAME],
+        ['clear', 'service', SERVICE_NAME, 'account', slot],
         { stdio: ['ignore', 'ignore', 'ignore'], timeout: 3000 },
       );
       return true;

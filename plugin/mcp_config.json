@@ -7,8 +7,7 @@
         "${PLUGIN_ROOT}/mcp-server/src/server.ts"
       ],
       "env": {
-        "LINENGDIVE_DATA_DIR": "${PLUGIN_DATA}",
-        "LINENGDIVE_SOCKET": "/tmp/linengdive.sock"
+        "LINENGDIVE_DATA_DIR": "${PLUGIN_DATA}"
       }
     }
   }
