@@ -63,18 +63,18 @@ flowchart LR
 ## Key features
 
 * **True 3-OS Native Desktop Control**: Unified `NativeAdapter` abstraction supporting **macOS 14+** (Swift 6 companion app), **Windows 10/11** (built-in PowerShell + .NET UI Automation + Win32, zero third-party runtime dependencies), and **Linux X11 / Wayland** (`xdotool` / `ydotool` + AT-SPI2).
-* **Three-Tier Hybrid Grounding (`L0 → L1 → L2`)**: Routes code and shell tasks directly to the host agent (`L0_DIRECT`), grounds standard UI via millisecond OS accessibility trees (`L1_AX_SEMANTIC`), and escalates to visual grounding with multi-step self-healing only for canvas or sparse UIs (`L2_VISUAL_CU`).
+* **Three-Tier Hybrid Grounding (`Instant → L0 → L1 (#1..#N) → L2`)**: Executes unambiguous scroll, tab/history navigation, and app-launch intents in **<1ms with 0 LLM tokens** (`instant.ts`); routes code/shell tasks to the host agent (`L0_DIRECT`); grounds UI controls via numbered `#1..#N` accessibility element tables (`L1_AX_SEMANTIC` — eliminating coordinate hallucination); and escalates to Set-of-Marks visual grounding with multi-step self-healing only for canvas or sparse UIs (`L2_VISUAL_CU`).
 * **Multi-Provider & Warm Streaming CLI Engine**: Supports native **Anthropic Claude API** (`claude-haiku-4-5` / `claude-sonnet-4-6` / `claude-opus-4-6`), **Google Gemini API**, **OpenAI-compatible / Ollama**, plus warm persistent NDJSON sessions for **`claude` & `agy` CLIs**, **Gemini ACP**, and **Codex CLI**.
-* **Four Execution Modes**: **Dry-Run (`dry-run`)** zero-click visual preview, **Guide (`guide`)** click-through coaching overlays, **Act (`act`)** guarded mouse & keyboard execution, and **AGY (`antigravity`)** direct agent handoff.
+* **Five Execution Modes (Including Zero-Pointer-Takeover `background` Mode)**: **Dry-Run (`dry-run`)** zero-click visual preview, **Guide (`guide`)** click-through coaching overlays, **Background (`background`)** direct OS accessibility actions (`AXPress` / UIA `InvokePattern` / AT-SPI `doAction`) **without moving the user's physical mouse cursor**, **Act (`act`)** guarded mouse & keyboard execution, and **AGY (`antigravity`)** direct agent handoff.
 * **Defense-in-Depth Safety & Anti-Misclick Guards**:
-  * Destructive, send/publish, payment, and credential verbs pause on a **native physical `Confirm` dialog** (rejects synthetic clicks and external MCP auto-approval).
+  * Destructive, send/publish, payment, and credential verbs pause on a **native physical `Confirm` dialog** (rejects synthetic clicks and external MCP auto-approval), optionally augmented by a **secondary zero-pixel AI `SafetyDecider`** (`off | ollama | provider`) that can escalate subtle semantic hazards without ever downgrading deterministic blocks.
   * Every real click runs a **300ms `Calm` pointer-drift guard** (cancels immediately if physical cursor drifts ≥ 3px).
   * **`ObservationEnvelope` active-app fence**: Aborts mutating actions (`stale_envelope_app_changed`) if the frontmost app switches while the model is thinking.
   * **~10ms hardware kill-switch**: Physical mouse movement (>15px), double `Esc`, or clicking `Stop` halts execution and calls `releaseHeldInputs()` to prevent stuck keys or mouse buttons.
 * **OS-Level Privacy & Encrypted Credential Storage**: Password managers and linengdive's own HUD are excluded from capture; password fields are masked at the OS layer; `Per-App Notes` reject secrets; API keys are encrypted via **macOS Keychain / Windows DPAPI / Linux Secret Service**.
 * **Local Bilingual Web Console & MCP App Dashboard**: Built-in English/Chinese control center at `http://127.0.0.1:38420` with online manual (`/help`) and Antigravity SEP-1865 dashboard, hardened with `Host/Origin` validation, per-session `X-Linengdive-Token` CSRF protection, and CSP headers.
-* **Full-Duplex Live Voice (macOS) & Record-to-Skill**: 16kHz VAD audio capture / 24kHz real-time playback with instant barge-in; record parameterized desktop workflows and replay them deterministically.
-* **Zero-Dependency CLI Diagnostics & Host Connect**: Built-in `linengdive doctor --json` and non-destructive `linengdive connect <antigravity|claude-code|codex|cursor>` across all three operating systems.
+* **Dual Voice Modes (Zero-Key On-Device Offline Dictation + Full-Duplex Live Voice) & Record-to-Skill**: Built-in offline speech dictation via macOS `SFSpeechRecognizer` (`requiresOnDeviceRecognition`) & Windows `.NET System.Speech` (0 MB extra download, 0 cloud API key, audio stays on device), plus 16kHz VAD / 24kHz full-duplex Live Voice on macOS and deterministic Record-to-Skill replay.
+* **Zero-Dependency CLI (`doctor`, `replay`, `connect`)**: Built-in `linengdive doctor --json`, per-phase latency waterfall `linengdive replay`, and non-destructive `linengdive connect <antigravity|claude-code|codex|cursor>` across all three operating systems.
 
 ---
 
@@ -82,9 +82,9 @@ flowchart LR
 
 | Operating System | Native Backend | Accessibility Tree | Privacy Capture | Confirm & 300ms Calm Guard | Credential Store | Release Bundle |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` lock | `AXUIElement` (masks `AXSecureTextField`) | `ScreenCaptureKit` (excludes blacklist & own HUD) | Native SwiftUI `Confirm` card + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.5.1-arm64.dmg` |
-| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter` (zero extra deps; PowerShell `-EncodedCommand` + Win32 `User32`) | **Windows UI Automation** (masks `IsPassword`) | `.NET System.Drawing` + blacklist (`1password.exe` / `keepassxc.exe` / `bitwarden.exe`) | Top-most **WinForms `Confirm` dialog** + `GetCursorPos` 300ms Calm + key/mouse release | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.5.1-win-x64.zip` |
-| **Linux (X11 / Wayland)** | `LinuxNativeAdapter` (`xdotool` / `ydotool` / `wtype`) | **AT-SPI2** (`pyatspi`, masks `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + blacklist (`keepassxc` / `1password` / `seahorse`) | Native **`zenity` / `kdialog` Confirm** (fail-closed) + X11 300ms Calm + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.5.1-linux-x64.tar.gz` |
+| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` lock | `AXUIElement` (masks `AXSecureTextField`) | `ScreenCaptureKit` (excludes blacklist & own HUD) | Native SwiftUI `Confirm` card + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.6.0-arm64.dmg` |
+| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter` (zero extra deps; PowerShell `-EncodedCommand` + Win32 `User32`) | **Windows UI Automation** (masks `IsPassword`) | `.NET System.Drawing` + blacklist (`1password.exe` / `keepassxc.exe` / `bitwarden.exe`) | Top-most **WinForms `Confirm` dialog** + `GetCursorPos` 300ms Calm + key/mouse release | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.6.0-win-x64.zip` |
+| **Linux (X11 / Wayland)** | `LinuxNativeAdapter` (`xdotool` / `ydotool` / `wtype`) | **AT-SPI2** (`pyatspi`, masks `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + blacklist (`keepassxc` / `1password` / `seahorse`) | Native **`zenity` / `kdialog` Confirm** (fail-closed) + X11 300ms Calm + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.6.0-linux-x64.tar.gz` |
 
 ---
 
@@ -109,14 +109,14 @@ Pre-built release bundles and `SHA256SUMS` are published on [GitHub Releases](ht
 
 ### macOS (All-in-one DMG)
 
-1. Download `linengdive-0.5.1-arm64.dmg` from [Releases](https://github.com/chinacxm/linengdive/releases/latest), drag `linengdive.app` into `/Applications`, and launch it.
+1. Download `linengdive-0.6.0-arm64.dmg` from [Releases](https://github.com/chinacxm/linengdive/releases/latest), drag `linengdive.app` into `/Applications`, and launch it.
 2. First launch opens the **4-step bilingual onboarding wizard** and auto-starts the local Admin Console at `http://127.0.0.1:38420`.
 3. Enable **Accessibility**, **Screen Recording**, and (optionally) **Microphone** under *System Settings → Privacy & Security*, then relaunch once. Press `Control + Space` anywhere to toggle the floating HUD.
 
 ### Windows 10 / 11 (Portable ZIP)
 
 ```powershell
-# 1. Extract linengdive-0.5.1-win-x64.zip and enter the folder
+# 1. Extract linengdive-0.6.0-win-x64.zip and enter the folder
 # 2. Double-click linengdive.bat, or run in PowerShell:
 .\start-linengdive.ps1
 
@@ -129,8 +129,8 @@ Automatically starts the Windows native UI Automation backend and opens `http://
 ### Linux X11 / Wayland (Portable Tarball)
 
 ```console
-tar -xzf linengdive-0.5.1-linux-x64.tar.gz
-cd linengdive-0.5.1-linux-x64
+tar -xzf linengdive-0.6.0-linux-x64.tar.gz
+cd linengdive-0.6.0-linux-x64
 
 # Install recommended desktop tools & secret storage (auto-detects apt / dnf / pacman)
 ./install-linux-deps.sh
@@ -169,9 +169,10 @@ npm run package:linux    # Linux tar.gz bundle only
 Connect `linengdive` non-destructively to major AI hosts (adds or removes only the `linengdive` entry while preserving all existing MCP servers):
 
 ```console
-# Machine health check (runtime, native backend, 0700 socket, credential store, CLI capabilities, hosts)
+# Machine health check & per-phase trace latency waterfall
 npm run doctor
 npm run doctor -- --json
+npm run replay -- --limit 20
 
 # Connect (use --dry-run to preview exact target path & payload)
 node scripts/cli.mjs connect antigravity --dry-run
@@ -208,7 +209,7 @@ linengdive enforces **fail-closed** local security across five layers:
 | Tool Name | Visibility | Description |
 | :--- | :--- | :--- |
 | `desktop_get_context` | Agent | Returns frontmost app name, `bundleId`, window title, and compact accessibility tree |
-| `desktop_execute_goal` | Agent | Runs a local multi-step desktop UI goal (`act` / `guide`, with `L1 → L2` self-healing) |
+| `desktop_execute_goal` | Agent | Runs a local multi-step desktop UI goal (`act` / `background` / `guide` / `dry-run`, with `L1 → L2` self-healing) |
 | `desktop_annotate_guide` | Agent | Renders a click-through highlight box and step badge on screen without clicking |
 | `desktop_list_skills` | Agent | Lists compiled parameterized Record-to-Skill workflows |
 | `desktop_replay_skill` | Agent | Replays a recorded desktop Skill deterministically by ID or name |
@@ -225,7 +226,8 @@ All mutating endpoints (`POST` / `DELETE`) require the per-session `X-Linengdive
 | `GET /api/state` | Returns daemon status, active OS backend, permissions, CLI capabilities, config, cost, traces, and Skills |
 | `POST /api/config` | Hot-updates provider, L1/L2 models, API key (stored in OS vault), language, budget cap, privacy mode, and blacklist |
 | `POST /api/test-provider` | Verifies live connectivity for the selected provider (Anthropic / Gemini / CLI / OpenAI-compat / Demo) |
-| `POST /api/run` | Executes a sandboxed `dry-run` / `guide` / `act` goal |
+| `POST /api/run` | Executes a sandboxed `dry-run` / `guide` / `background` / `act` goal |
+| `POST /api/voice/dictate` | Runs zero-key on-device offline speech dictation (macOS `SFSpeechRecognizer` / Windows `System.Speech`) |
 | `POST /api/voice/toggle` | Starts or stops full-duplex Live Voice (macOS) |
 | `POST /api/notes` & `DELETE /api/notes` | Adds or deletes `Per-App Notes` (secret-filtered; returns HTTP `400` on credential patterns) |
 | `POST /api/traces/clear` & `POST /api/skills/replay` | Clears JSONL audit traces or replays a compiled Skill |
@@ -272,9 +274,12 @@ linengdive/
 │   │   ├── provider.ts         # Anthropic Claude API / Gemini / OpenAI-Compat / warm streaming CLI engine
 │   │   ├── persistent-cli.ts   # Long-lived NDJSON streaming subprocess session manager
 │   │   ├── keychain.ts         # Cross-platform encrypted vault (Keychain / Windows DPAPI / Linux Secret Service)
+│   │   ├── instant.ts          # <1ms zero-LLM Instant Command Fast-Path (scroll / tabs / open app)
+│   │   ├── safety-decider.ts   # Optional secondary zero-pixel AI semantic SafetyDecider (Ollama / Provider)
+│   │   ├── replay.ts           # Per-phase StepPhaseTimings waterfall analyzer
 │   │   ├── admin-server.ts     # Hardened local Web Admin Console (CSRF / Host / Origin / CSP) & bilingual UI
-│   │   └── ...                 # router / safety-guard / cost-tracker / app-notes / recorder / trace-store
-│   └── test/                   # 33 Node.js Fast Brain & cross-platform unit/integration tests
+│   │   └── ...                 # router (#1..#N table) / safety-guard / cost-tracker / app-notes / recorder
+│   └── test/                   # 46 Node.js Fast Brain & cross-platform unit/integration tests
 ├── plugin/                     # Antigravity Global Plugin (MCP Server / SEP-1865 Dashboard / Hooks / Skills)
 ├── scripts/                    # CLI (doctor / connect / start), 3-OS packaging scripts & hardware benchmark suite
 ├── .github/workflows/ci.yml    # 3-OS CI matrix (ubuntu-latest + windows-latest + macos-15)

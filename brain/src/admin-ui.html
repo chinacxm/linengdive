@@ -139,6 +139,7 @@
         </div>
       </div>
       <div class="pills">
+        <button id="dictate-once" data-i18n="btnDictate">离线听写</button>
         <button id="toggle-voice" data-i18n="btnVoice">开启 Live 语音</button>
         <button id="toggle-lang">EN / 中文</button>
         <div class="pills" id="status-pills">
@@ -221,6 +222,16 @@
           <label for="appNotesEnabled" style="margin:0;color:var(--fg);" data-i18n="chkNotes">启用 Per-App Notes（仅对当前前台应用注入专属记忆）</label>
         </div>
 
+        <label for="safetyDecider" data-i18n="lblDecider">二次 AI 语义安审器（纯文本零截图 · 仅可升级拦截，不可降级放行）</label>
+        <div class="row">
+          <select id="safetyDecider" style="flex:1.4">
+            <option value="off">off (Deterministic SafetyGuard only)</option>
+            <option value="ollama">ollama (Local Ollama · 127.0.0.1:11434)</option>
+            <option value="provider">provider (Current Text Model)</option>
+          </select>
+          <input id="safetyDeciderModel" type="text" placeholder="qwen2.5:3b" style="flex:1" />
+        </div>
+
         <label for="blacklist-input" data-i18n="lblBlacklist">ScreenCaptureKit 敏感应用物理黑名单</label>
         <div class="row">
           <input id="blacklist-input" type="text" placeholder="com.apple.Notes" />
@@ -235,6 +246,7 @@
         <select id="test-mode">
           <option value="dry-run">Dry-Run / 演练 (Preview only, zero clicks)</option>
           <option value="guide">Guide / 指导 (Overlay highlights)</option>
+          <option value="background">Background / 后台免抢鼠标 (AX Action, zero cursor move)</option>
           <option value="act">Act / 执行 (Real mouse &amp; keyboard)</option>
         </select>
         <label for="test-goal" data-i18n="lblGoal">指令内容</label>
@@ -285,6 +297,9 @@
         btnRefresh: '刷新状态',
         btnVoice: '开启 Live 语音',
         btnVoiceStop: '关闭 Live 语音',
+        btnDictate: '离线听写',
+        dictating: '正在端侧离线听写（无需 API Key）…',
+        lblDecider: '二次 AI 语义安审器（纯文本零截图 · 仅可升级拦截，不可降级放行）',
         sec2: '2. 隐私保护与安全门禁',
         lblPrivacy: '采集隐私模式',
         chkConfirm: '高危操作（删除/发送/支付/密码）强制人工确认',
@@ -327,6 +342,9 @@
         btnRefresh: 'Refresh',
         btnVoice: 'Start Live Voice',
         btnVoiceStop: 'Stop Live Voice',
+        btnDictate: 'Offline Dictate',
+        dictating: 'Listening via on-device offline speech (zero API key)…',
+        lblDecider: 'Secondary AI Safety Decider (zero-pixel text escalation only)',
         sec2: '2. Privacy Shield & Safety Gates',
         lblPrivacy: 'Capture Privacy Mode',
         chkConfirm: 'Require confirmation for delete / send / pay / password actions',
@@ -456,6 +474,8 @@
       document.getElementById('privacyMode').value = c.privacyMode || 'hybrid';
       document.getElementById('highRiskConfirm').checked = !!c.highRiskConfirm;
       document.getElementById('appNotesEnabled').checked = !!c.appNotesEnabled;
+      document.getElementById('safetyDecider').value = c.safetyDecider || 'off';
+      document.getElementById('safetyDeciderModel').value = c.safetyDeciderModel || 'qwen2.5:3b';
 
       document.getElementById('blacklist-list').innerHTML = (c.appBlacklist || []).map(id =>
         `<div class="row-between"><code>${esc(id)}</code><button data-rm-bl="${esc(id)}">${esc(t('remove'))}</button></div>`
@@ -472,7 +492,7 @@
         : `Estimated today: $${Number(cost.totalEstimatedUsd || 0).toFixed(4)} / Budget cap $${Number(cost.dailyBudgetUsd || 1).toFixed(2)}`;
 
       document.getElementById('traces-list').innerHTML = (state.traces || []).slice(0, 10).map(tr =>
-        `<div class="row-between"><div><strong>${esc(tr.appName || 'App')}</strong> · ${esc(tr.action?.intent || '')}</div><code>${esc(tr.tier)} / ${esc(tr.outcome)}</code></div>`
+        `<div class="row-between"><div><strong>${esc(tr.appName || 'App')}</strong> · ${esc(tr.action?.intent || '')}</div><code>${esc(tr.mode || 'act')} · ${esc(tr.tier)} / ${esc(tr.outcome)} (${Number(tr.durationMs || 0)}ms)</code></div>`
       ).join('') || `<div class="row-between">${esc(t('emptyTraces'))}</div>`;
 
       document.getElementById('skills-list').innerHTML = (state.skills || []).map(s =>
@@ -496,6 +516,8 @@
         privacyMode: document.getElementById('privacyMode').value,
         highRiskConfirm: document.getElementById('highRiskConfirm').checked,
         appNotesEnabled: document.getElementById('appNotesEnabled').checked,
+        safetyDecider: document.getElementById('safetyDecider').value,
+        safetyDeciderModel: document.getElementById('safetyDeciderModel').value.trim() || 'qwen2.5:3b',
         ...extra,
       };
       const key = document.getElementById('apiKey').value.trim();
@@ -505,6 +527,23 @@
       document.getElementById('model-toast').textContent = t('saved');
       render();
     }
+
+    document.getElementById('dictate-once').addEventListener('click', async () => {
+      const btn = document.getElementById('dictate-once');
+      btn.disabled = true;
+      document.getElementById('run-result').textContent = t('dictating');
+      try {
+        const res = await api('/api/voice/dictate', { method: 'POST', body: JSON.stringify({ timeoutSec: 7 }) });
+        if (res.ok && res.transcript) {
+          document.getElementById('test-goal').value = res.transcript;
+          document.getElementById('run-result').textContent = `✓ [${res.onDevice ? 'On-Device' : 'Speech'}] "${res.transcript}"`;
+        } else {
+          document.getElementById('run-result').textContent = '✗ ' + (res.detail || 'No speech recognized');
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     document.getElementById('toggle-voice').addEventListener('click', async () => {
       const next = !voiceActive;
@@ -536,6 +575,8 @@
     document.getElementById('privacyMode').addEventListener('change', () => saveConfig());
     document.getElementById('highRiskConfirm').addEventListener('change', () => saveConfig());
     document.getElementById('appNotesEnabled').addEventListener('change', () => saveConfig());
+    document.getElementById('safetyDecider').addEventListener('change', () => saveConfig());
+    document.getElementById('safetyDeciderModel').addEventListener('change', () => saveConfig());
 
     document.getElementById('add-blacklist').addEventListener('click', async () => {
       const input = document.getElementById('blacklist-input');

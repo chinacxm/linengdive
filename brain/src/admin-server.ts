@@ -8,7 +8,9 @@ import type { LinengDiveEngine } from './engine.ts';
 import { getCredentialStoreName, isKeychainSupported } from './keychain.ts';
 import { getPlatformDisplayName } from './platform-adapter.ts';
 import { detectInstalledCLIs } from './provider.ts';
-import type { ModelProviderKind } from './types.ts';
+import type { ModelProviderKind, SafetyDeciderMode } from './types.ts';
+
+const VALID_DECIDERS: Set<SafetyDeciderMode> = new Set(['off', 'ollama', 'provider']);
 
 const VALID_PROVIDERS: Set<ModelProviderKind> = new Set([
   'codex_cli',
@@ -94,6 +96,7 @@ export async function startAdminServer(
       platformLabel: getPlatformDisplayName(),
       credentialStore: getCredentialStoreName(),
       keychainEnabled: isKeychainSupported(),
+      offlineSpeechSupported: Boolean(engine.adapter.listenOnce),
       permissions,
       cliAccounts: detectInstalledCLIs(),
       config: {
@@ -112,6 +115,9 @@ export async function startAdminServer(
         dailyBudgetUsd: engine.config.dailyBudgetUsd,
         privacyMode: engine.config.privacyMode,
         highRiskConfirm: engine.config.highRiskConfirm,
+        safetyDecider: engine.config.safetyDecider ?? 'off',
+        safetyDeciderBaseUrl: engine.config.safetyDeciderBaseUrl ?? 'http://127.0.0.1:11434/v1',
+        safetyDeciderModel: engine.config.safetyDeciderModel ?? 'qwen2.5:3b',
         appNotesEnabled: engine.config.appNotesEnabled,
         appBlacklist: engine.config.appBlacklist,
       },
@@ -209,6 +215,15 @@ export async function startAdminServer(
           engine.config.privacyMode = body.privacyMode;
         }
         if (typeof body.highRiskConfirm === 'boolean') engine.config.highRiskConfirm = body.highRiskConfirm;
+        if (typeof body.safetyDecider === 'string' && VALID_DECIDERS.has(body.safetyDecider as SafetyDeciderMode)) {
+          engine.config.safetyDecider = body.safetyDecider as SafetyDeciderMode;
+        }
+        if (typeof body.safetyDeciderBaseUrl === 'string' && body.safetyDeciderBaseUrl.trim()) {
+          engine.config.safetyDeciderBaseUrl = body.safetyDeciderBaseUrl.trim();
+        }
+        if (typeof body.safetyDeciderModel === 'string' && body.safetyDeciderModel.trim()) {
+          engine.config.safetyDeciderModel = body.safetyDeciderModel.trim();
+        }
         if (typeof body.appNotesEnabled === 'boolean') engine.config.appNotesEnabled = body.appNotesEnabled;
         if (typeof body.addBundleId === 'string' && body.addBundleId.trim()) {
           const bid = body.addBundleId.trim();
@@ -232,6 +247,35 @@ export async function startAdminServer(
         } else {
           sendJson(res, 200, { ok: false, voiceActive: false, detail: 'Voice bridge not attached.' });
         }
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/voice/dictate') {
+        const body = await readJsonBody(req);
+        if (!engine.adapter.listenOnce) {
+          sendJson(res, 200, {
+            ok: false,
+            transcript: '',
+            onDevice: false,
+            detail: `Offline on-device speech dictation is not supported on ${getPlatformDisplayName()}.`,
+          });
+          return;
+        }
+        const timeoutSec = typeof body.timeoutSec === 'number' ? body.timeoutSec : 7;
+        const speech = await engine.adapter.listenOnce({
+          timeoutSec,
+          language: engine.config.language ?? 'zh',
+        });
+        if (speech.ok && speech.transcript && body.autoRun) {
+          const mode =
+            body.mode === 'act' || body.mode === 'background' || body.mode === 'guide'
+              ? body.mode
+              : 'dry-run';
+          const runResult = await engine.executeGoalLoop(speech.transcript, { mode });
+          sendJson(res, 200, { ...speech, runResult });
+          return;
+        }
+        sendJson(res, 200, speech);
         return;
       }
 
@@ -262,7 +306,10 @@ export async function startAdminServer(
       if (method === 'POST' && url === '/api/run') {
         const body = await readJsonBody(req);
         const goal = String(body.goal ?? '').trim();
-        const mode = body.mode === 'act' || body.mode === 'guide' ? body.mode : 'dry-run';
+        const mode =
+          body.mode === 'act' || body.mode === 'background' || body.mode === 'guide'
+            ? body.mode
+            : 'dry-run';
         const result = await engine.executeGoalLoop(goal, { mode });
         sendJson(res, 200, result);
         return;

@@ -1,8 +1,10 @@
 import net from 'node:net';
 import { EventEmitter } from 'node:events';
 import type {
+  BackgroundActionParams,
   CaptureFrame,
   DesktopContext,
+  LocalSpeechResult,
   NativeAdapter,
   OverlayAnnotation,
 } from './types.ts';
@@ -208,6 +210,35 @@ export class UnixIPCClient extends EventEmitter implements NativeAdapter {
 
   async interruptAudio(): Promise<void> {
     await this.call('audio.interrupt');
+  }
+
+  async performBackgroundAction(params: BackgroundActionParams): Promise<boolean> {
+    const res = await this.call<{ ok?: boolean }>('ax.perform_action', {
+      nodeId: params.nodeId,
+      role: params.role,
+      title: params.title,
+      actionKind: params.actionKind,
+      text: params.text,
+    });
+    return Boolean(res?.ok);
+  }
+
+  async openApp(appName: string): Promise<boolean> {
+    const res = await this.call<{ ok?: boolean }>('app.open', { appName });
+    return Boolean(res?.ok);
+  }
+
+  async pressHotkey(keys: string[]): Promise<void> {
+    await this.call('input.hotkey', { keys });
+  }
+
+  async listenOnce(opts?: { timeoutSec?: number; language?: 'zh' | 'en' }): Promise<LocalSpeechResult> {
+    const timeoutSec = Math.max(3, Math.min(20, opts?.timeoutSec ?? 7));
+    return this.call<LocalSpeechResult>(
+      'speech.listen_once',
+      { timeoutSec, language: opts?.language ?? 'zh' },
+      (timeoutSec + 6) * 1000,
+    );
   }
 
   async resetAbort(): Promise<void> {

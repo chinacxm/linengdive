@@ -8,14 +8,16 @@ public final class HUDModel: ObservableObject {
     @Published public var statusText: String = "linengdive 就绪 (Ctrl+Space)"
     @Published public var expanded: Bool = false
     @Published public var inputText: String = ""
-    @Published public var mode: String = "dry-run" // "dry-run" | "guide" | "act" | "antigravity"
+    @Published public var mode: String = "dry-run" // "dry-run" | "guide" | "background" | "act" | "antigravity"
     @Published public var voiceActive: Bool = false
+    @Published public var dictating: Bool = false
     @Published public var estimatedCostUsd: Double = 0.0
 
     public var onSubmitGoal: ((String, String) -> Void)?
     public var onStop: (() -> Void)?
     public var onOpenAdmin: (() -> Void)?
     public var onToggleVoice: ((Bool) -> Void)?
+    public var onDictateOnce: (() -> Void)?
 
     public init() {}
 }
@@ -53,6 +55,13 @@ private struct FloatingHUDView: View {
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+                Button(action: { model.onDictateOnce?() }) {
+                    Image(systemName: model.dictating ? "waveform.circle.fill" : "waveform.circle")
+                        .font(.caption)
+                        .foregroundStyle(model.dictating ? .orange : .secondary)
+                }
+                .buttonStyle(.borderless)
+                .help(lang.t("本地离线语音口述（免 API Key，音频不出网）", "On-Device Offline Dictation (Zero API Key)"))
                 Button(action: {
                     model.voiceActive.toggle()
                     model.onToggleVoice?(model.voiceActive)
@@ -90,13 +99,14 @@ private struct FloatingHUDView: View {
                 Divider()
                 HStack(spacing: 8) {
                     Picker("", selection: $model.mode) {
-                        Text(lang.t("演练", "Dry-Run")).tag("dry-run")
+                        Text(lang.t("演练", "Dry")).tag("dry-run")
                         Text(lang.t("指导", "Guide")).tag("guide")
+                        Text(lang.t("后台", "Bg")).tag("background")
                         Text(lang.t("执行", "Act")).tag("act")
                         Text("AGY").tag("antigravity")
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 250)
+                    .frame(width: 295)
 
                     TextField(lang.t("输入指令或提问…", "Type a goal or question…"), text: $model.inputText)
                         .textFieldStyle(.roundedBorder)
@@ -141,7 +151,7 @@ public final class FloatingHUDController {
             panel.orderFrontRegardless()
             return
         }
-        let width: CGFloat = 560
+        let width: CGFloat = 610
         let height: CGFloat = 112
         let screen = NSScreen.main
         let screenFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)

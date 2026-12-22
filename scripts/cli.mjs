@@ -420,6 +420,100 @@ function runConnect(host, { dryRun, configDir, disconnect }) {
   }
 }
 
+function percentile(sorted, p) {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((p / 100) * sorted.length)));
+  return sorted[idx];
+}
+
+function runReplay({ limit, sessionId, dataDir, asJson }) {
+  const dir = dataDir || process.env.LINENGDIVE_DATA_DIR || path.join(os.homedir(), '.linengdive');
+  const filePath = path.join(dir, 'traces.jsonl');
+  let entries = [];
+  if (fs.existsSync(filePath)) {
+    entries = fs
+      .readFileSync(filePath, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => {
+        try {
+          return JSON.parse(l);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+  }
+  if (sessionId) {
+    entries = entries.filter((e) => e.sessionId === sessionId);
+  }
+  const maxItems = Math.max(1, Number(limit || 25));
+  const sliced = entries.slice(-maxItems);
+  const durations = sliced.map((e) => Number(e.durationMs || 0)).sort((a, b) => a - b);
+  const summary = {
+    totalTraces: sliced.length,
+    okCount: sliced.filter((e) => e.outcome === 'ok').length,
+    blockedCount: sliced.filter((e) => e.outcome === 'blocked').length,
+    abortedCount: sliced.filter((e) => e.outcome === 'aborted').length,
+    errorCount: sliced.filter((e) => e.outcome === 'error').length,
+    p50DurationMs: percentile(durations, 50),
+    p95DurationMs: percentile(durations, 95),
+    entries: sliced,
+  };
+
+  if (asJson) {
+    console.log(JSON.stringify(summary, null, 2));
+    return;
+  }
+  if (sliced.length === 0) {
+    console.log(`linengdive replay: no recorded execution traces found in ${filePath}`);
+    return;
+  }
+  const header = [
+    '#'.padEnd(3),
+    'Session'.padEnd(11),
+    'App'.padEnd(14),
+    'Mode/Tier'.padEnd(18),
+    'Obs'.padStart(5),
+    'Plan'.padStart(6),
+    'Safe'.padStart(5),
+    'Act'.padStart(5),
+    'Total'.padStart(7),
+    'Out'.padEnd(8),
+    'Intent',
+  ].join(' ');
+  const sep = '-'.repeat(104);
+  const rows = sliced.map((e, idx) => {
+    const t = e.timings;
+    const obs = t ? `${Math.round(t.observeMs)}m` : '-';
+    const plan = t ? `${Math.round(t.planMs)}m` : '-';
+    const safe = t ? `${Math.round(t.safetyMs)}m` : '-';
+    const act = t ? `${Math.round(t.actMs)}m` : '-';
+    const total = `${Math.round(Number(e.durationMs || 0))}ms`;
+    const tierShort = String(e.tier || '')
+      .replace('L1_AX_SEMANTIC', 'L1_AX')
+      .replace('L2_VISUAL_CU', 'L2_VIS');
+    const modeTier = `${e.mode || 'act'}/${tierShort}`.slice(0, 18);
+    const app = String(e.appName || 'Desktop').slice(0, 14);
+    const intent = String(e.action?.intent || '').slice(0, 34);
+    return [
+      String(idx + 1).padEnd(3),
+      String(e.sessionId || '-').slice(0, 11).padEnd(11),
+      app.padEnd(14),
+      modeTier.padEnd(18),
+      obs.padStart(5),
+      plan.padStart(6),
+      safe.padStart(5),
+      act.padStart(5),
+      total.padStart(7),
+      String(e.outcome || '-').padEnd(8),
+      intent,
+    ].join(' ');
+  });
+  const footer = `Summary: ${summary.totalTraces} step(s) · ok=${summary.okCount} blocked=${summary.blockedCount} aborted=${summary.abortedCount} error=${summary.errorCount} · p50=${Math.round(summary.p50DurationMs)}ms p95=${Math.round(summary.p95DurationMs)}ms`;
+  console.log([header, sep, ...rows, sep, footer].join('\n'));
+}
+
 function runStart(openBrowser) {
   const daemonPath = path.join(REPO_ROOT, 'brain', 'src', 'daemon.ts');
   const nodeArgs = ['--experimental-strip-types', daemonPath, ...(openBrowser ? ['--open'] : [])];
@@ -432,6 +526,7 @@ function printHelp() {
 Usage:
   linengdive start [--open]
   linengdive doctor [--json]
+  linengdive replay [--limit <N>] [--session <id>] [--data-dir <dir>] [--json]
   linengdive connect <antigravity|claude-code|codex|cursor> [--dry-run] [--config-dir <dir>]
   linengdive disconnect <antigravity|claude-code|codex|cursor> [--dry-run] [--config-dir <dir>]
 `);
@@ -444,6 +539,12 @@ const dryRun = args.includes('--dry-run');
 const openBrowser = args.includes('--open');
 const cfgDirIdx = args.indexOf('--config-dir');
 const configDir = cfgDirIdx !== -1 ? args[cfgDirIdx + 1] : undefined;
+const limitIdx = args.indexOf('--limit');
+const replayLimit = limitIdx !== -1 ? Number(args[limitIdx + 1]) : 25;
+const sessionIdx = args.indexOf('--session');
+const replaySession = sessionIdx !== -1 ? args[sessionIdx + 1] : undefined;
+const dataDirIdx = args.indexOf('--data-dir');
+const replayDataDir = dataDirIdx !== -1 ? args[dataDirIdx + 1] : undefined;
 
 if (!cmd || cmd === '-h' || cmd === '--help' || cmd === 'help') {
   printHelp();
@@ -451,6 +552,8 @@ if (!cmd || cmd === '-h' || cmd === '--help' || cmd === 'help') {
   runStart(openBrowser);
 } else if (cmd === 'doctor') {
   runDoctor(asJson);
+} else if (cmd === 'replay') {
+  runReplay({ limit: replayLimit, sessionId: replaySession, dataDir: replayDataDir, asJson });
 } else if (cmd === 'connect' || cmd === 'disconnect') {
   const host = args[1];
   if (!host || host.startsWith('--')) {

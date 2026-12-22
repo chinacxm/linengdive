@@ -63,18 +63,18 @@ flowchart LR
 ## 核心特性 (Key features)
 
 * **三系统原生桌面控制**：统一 `NativeAdapter` 抽象层，原生支持 **macOS 14+**（Swift 6 伴生 App）、**Windows 10/11**（内置 PowerShell + .NET UI Automation + Win32，零额外依赖）与 **Linux X11 / Wayland**（`xdotool` / `ydotool` + AT-SPI2）。
-* **三级混合路由（`L0 → L1 → L2`）**：代码/终端任务直交主智能体（`L0_DIRECT`）；常规桌面 UI 优先走毫秒级无障碍语义树（`L1_AX_SEMANTIC`）；仅对自绘/稀疏窗口按需升级视觉识图与多步自愈（`L2_VISUAL_CU`）。
+* **极速快道 + 三级混合路由（`Instant → L0 → L1 (#1..#N) → L2`）**：滚动、标签页/前进后退快捷键与打开应用等高频确定性意图走 **`<1ms` 零大模型极速快道**（`instant.ts`，0 Token）；代码/终端任务直交主智能体（`L0_DIRECT`）；常规桌面 UI 走 `#1..#N` 无障碍编号元素表确定性对齐（`L1_AX_SEMANTIC`，彻底消除大模型坐标幻觉）；仅对自绘/稀疏窗口按需升级 Set-of-Marks 视觉识图与多步自愈（`L2_VISUAL_CU`）。
 * **全模型矩阵与零冷启常驻会话**：支持原生 **Anthropic Claude API**（`claude-haiku-4-5` / `claude-sonnet-4-6` / `claude-opus-4-6`）、**Google Gemini API**、**OpenAI 兼容 / Ollama**，以及 **Claude / AGY `stream-json` 常驻子进程**、**Gemini ACP**、**Codex CLI** 会员免 Key 直连。
-* **四种核心工作模式**：内置 **演练（`dry-run` 零点击预览）**、**指导（`guide` 透明穿透高亮教学）**、**执行（`act` 真实键鼠操控）** 与 **AGY 转交（`antigravity`）**。
+* **五种核心工作模式（含后台免抢鼠标 `background` 模式）**：内置 **演练（`dry-run` 零点击预览）**、**指导（`guide` 透明穿透高亮教学）**、**后台（`background` 直接通过 `AXPress` / UIA `InvokePattern` / AT-SPI `doAction` 操作控件，全程不移动物理鼠标）**、**执行（`act` 真实键鼠操控）** 与 **AGY 转交（`antigravity`）**。
 * **纵深安全与防误点体系**：
-  * 高危动词（删除/发送/发布/支付/密码）强制弹出**原生桌面物理 `Confirm` 确认卡**（拒绝合成事件与外部 MCP 自动批准）。
+  * 高危动词（删除/发送/发布/支付/密码）强制弹出**原生桌面物理 `Confirm` 确认卡**（拒绝合成事件与外部 MCP 自动批准），并可选开启**二次纯文本 AI 语义安审器（`SafetyDecider`：`off | ollama | provider`）**（仅可升级拦截，绝不降级放行）。
   * 每次真实点击前执行 **300ms `Calm` 指针静止守卫**（物理位移 ≥ 3px 立即取消）。
   * **`ObservationEnvelope` 坐标围栏**：模型思考期间若前台应用切换，立即中止防止错窗点击。
   * **10ms 级硬件急停**：物理晃动鼠标（>15px）、连按两次 `Esc` 或点击 `Stop` 瞬间熔断，并自动 `releaseHeldInputs()` 释放卡住的修饰键与鼠标键。
 * **系统级隐私保护与凭据加密**：抓屏物理黑名单默认屏蔽密码管理器与自身 HUD；密码输入框禁止读取；`Per-App Notes` 自动拦截 API Key/Token/密码泄露；密钥分别加密存于 **macOS Keychain / Windows DPAPI / Linux Secret Service**。
 * **本地双语 Web 后台与 MCP App 控制台**：内置 `http://127.0.0.1:38420` 中英文配置中心与在线帮助手册（`/help`），以及 Antigravity SEP-1865 侧边栏 Dashboard，全程 `Host/Origin` + 随机 `X-Linengdive-Token` CSRF + CSP 防护。
-* **Live 全双工语音（macOS）与录制 Skill 复放**：支持 16kHz VAD 采音 / 24kHz 实时播报与瞬间打断；支持录制参数化桌面流程并一键确定性回放。
-* **单命令体检与多宿主接入**：提供 `linengdive doctor --json` 环境诊断与 `linengdive connect <antigravity|claude-code|codex|cursor>` 无损 MCP 接入，零第三方 npm 依赖。
+* **双模态语音（端侧零 Key 离线听写 + Live 全双工语音）与录制 Skill 复放**：原生调用 macOS `SFSpeechRecognizer` 端侧离线引擎与 Windows `.NET System.Speech`（0 MB 额外下载、无需云端 API Key、音频不出本机），同时支持 macOS 16kHz VAD / 24kHz 全双工 Live 语音及参数化 Skill 确定性回放。
+* **单命令体检、耗时瀑布回放与多宿主接入**：提供 `linengdive doctor --json` 环境诊断、`linengdive replay` 分阶段耗时瀑布分析与 `linengdive connect <antigravity|claude-code|codex|cursor>` 无损 MCP 接入，零第三方运行时依赖。
 
 ---
 
@@ -82,9 +82,9 @@ flowchart LR
 
 | 操作系统 | 原生执行后端 | 无障碍语义树 | 隐私截屏 | 高危确认 & 300ms Calm 守卫 | 凭据加密存储 | 发行包 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` 单写者锁 | `AXUIElement`（屏蔽 `AXSecureTextField`） | `ScreenCaptureKit`（物理剔除黑名单与自身 HUD） | 原生 SwiftUI `Confirm` 浮动卡 + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.5.1-arm64.dmg` |
-| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter`（零额外依赖，PowerShell `-EncodedCommand` + Win32 `User32`） | **Windows UI Automation**（屏蔽 `IsPassword`） | `.NET System.Drawing` + 黑名单（`1password.exe` / `keepassxc.exe` / `bitwarden.exe`） | 原生置顶 **WinForms `Confirm` 对话框** + `GetCursorPos` 300ms Calm + 键鼠释放 | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.5.1-win-x64.zip` |
-| **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype`） | **AT-SPI2** (`pyatspi`，屏蔽 `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + 黑名单（`keepassxc` / `1password` / `seahorse`） | 原生 **`zenity` / `kdialog` 确认框**（Fail-Closed）+ X11 300ms Calm + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.5.1-linux-x64.tar.gz` |
+| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` 单写者锁 | `AXUIElement`（屏蔽 `AXSecureTextField`） | `ScreenCaptureKit`（物理剔除黑名单与自身 HUD） | 原生 SwiftUI `Confirm` 浮动卡 + `CGEventTap` 300ms Calm + `releaseHeldInputs` | **macOS Keychain** | `linengdive-0.6.0-arm64.dmg` |
+| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter`（零额外依赖，PowerShell `-EncodedCommand` + Win32 `User32`） | **Windows UI Automation**（屏蔽 `IsPassword`） | `.NET System.Drawing` + 黑名单（`1password.exe` / `keepassxc.exe` / `bitwarden.exe`） | 原生置顶 **WinForms `Confirm` 对话框** + `GetCursorPos` 300ms Calm + 键鼠释放 | **Windows DPAPI** (`ProtectedData`) | `linengdive-0.6.0-win-x64.zip` |
+| **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype`） | **AT-SPI2** (`pyatspi`，屏蔽 `password text`) + `xprop` | `grim` (Wayland) / `scrot` / `maim` / `import` + 黑名单（`keepassxc` / `1password` / `seahorse`） | 原生 **`zenity` / `kdialog` 确认框**（Fail-Closed）+ X11 300ms Calm + `notify-send` | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.6.0-linux-x64.tar.gz` |
 
 ---
 
@@ -109,14 +109,14 @@ flowchart LR
 
 ### macOS (All-in-one DMG)
 
-1. 从 [Releases](https://github.com/chinacxm/linengdive/releases/latest) 下载 `linengdive-0.5.1-arm64.dmg`，挂载后将 `linengdive.app` 拖入 `/Applications` 并双击启动。
+1. 从 [Releases](https://github.com/chinacxm/linengdive/releases/latest) 下载 `linengdive-0.6.0-arm64.dmg`，挂载后将 `linengdive.app` 拖入 `/Applications` 并双击启动。
 2. 首次启动会自动弹出 **4 步中英文引导向导**，并在后台拉起本地配置中心 `http://127.0.0.1:38420`。
 3. 在「系统设置 → 隐私与安全性」按需勾选 **辅助功能（Accessibility）**、**屏幕录制（Screen Recording）** 与 **麦克风（Microphone）**，重启一次生效；任意界面按 `Control + Space` 唤起悬浮胶囊 HUD。
 
 ### Windows 10 / 11 (Portable ZIP)
 
 ```powershell
-# 1. 下载并解压 linengdive-0.5.1-win-x64.zip 后进入目录
+# 1. 下载并解压 linengdive-0.6.0-win-x64.zip 后进入目录
 # 2. 双击 linengdive.bat，或在 PowerShell 中运行：
 .\start-linengdive.ps1
 
@@ -129,8 +129,8 @@ flowchart LR
 ### Linux X11 / Wayland (Portable Tarball)
 
 ```console
-tar -xzf linengdive-0.5.1-linux-x64.tar.gz
-cd linengdive-0.5.1-linux-x64
+tar -xzf linengdive-0.6.0-linux-x64.tar.gz
+cd linengdive-0.6.0-linux-x64
 
 # 首次安装推荐的桌面自动化与加密库（apt / dnf / pacman 自动识别）
 ./install-linux-deps.sh
@@ -169,9 +169,10 @@ npm run package:linux    # 仅生成 Linux tar.gz
 将 `linengdive` 无损接入主流 AI 客户端（仅增删 `linengdive` 条目，完整保留您原有的其他 MCP 服务器配置）：
 
 ```console
-# 环境体检（输出运行时、原生后端、Socket 0700、密钥库、CLI 能力与已连接宿主）
+# 环境体检与分阶段耗时瀑布回放（Obs / Plan / Safe / Act / p50 / p95）
 npm run doctor
 npm run doctor -- --json
+npm run replay -- --limit 20
 
 # 一键接入（支持 --dry-run 预览即将写入的配置文件与内容）
 node scripts/cli.mjs connect antigravity --dry-run
@@ -208,7 +209,7 @@ linengdive 默认遵循 **Fail-Closed（故障关闭）** 与最小暴露原则�
 | Tool Name | 可见性 | 功能说明 |
 | :--- | :--- | :--- |
 | `desktop_get_context` | Agent | 获取当前前台应用名、`bundleId`、窗口标题及压缩后的无障碍控件树 |
-| `desktop_execute_goal` | Agent | 在本地快脑内执行多步桌面 UI 目标（`act` / `guide`，支持 `L1 → L2` 视觉自愈） |
+| `desktop_execute_goal` | Agent | 在本地快脑内执行多步桌面 UI 目标（`act` / `background` / `guide` / `dry-run`，支持 `L1 → L2` 视觉自愈） |
 | `desktop_annotate_guide` | Agent | 在屏幕上绘制点击穿透高亮框与步骤徽章（不触发真实点击） |
 | `desktop_list_skills` | Agent | 列出本地已编译的参数化桌面 Skill 流程 |
 | `desktop_replay_skill` | Agent | 按 ID 或名称确定性回放已录制的桌面 Skill |
@@ -225,7 +226,8 @@ linengdive 默认遵循 **Fail-Closed（故障关闭）** 与最小暴露原则�
 | `GET /api/state` | 获取守护进程状态、当前 OS 后端、权限体检、已装 CLI 能力、配置、费用、审计轨迹与 Skill |
 | `POST /api/config` | 热更新模型提供方、L1/L2 模型、API Key（写入系统密钥库）、语言、预算上限、隐私模式与黑名单 |
 | `POST /api/test-provider` | 实测当前 Provider（Anthropic / Gemini / CLI / OpenAI 兼容 / Demo）连通性 |
-| `POST /api/run` | 在线运行 `dry-run` / `guide` / `act` 单目标测试 |
+| `POST /api/run` | 在线运行 `dry-run` / `guide` / `background` / `act` 单目标测试 |
+| `POST /api/voice/dictate` | 调用系统端侧零 Key 离线语音听写（macOS `SFSpeechRecognizer` / Windows `System.Speech`） |
 | `POST /api/voice/toggle` | 开关 Live 全双工实时语音（macOS） |
 | `POST /api/notes` & `DELETE /api/notes` | 增删单应用专属记忆 `Per-App Notes`（含密钥正则拦截） |
 | `POST /api/traces/clear` & `POST /api/skills/replay` | 清空审计轨迹 / 确定性回放已编译 Skill |
@@ -272,9 +274,12 @@ linengdive/
 │   │   ├── provider.ts         # Anthropic Claude API / Gemini / OpenAI-Compat / 常驻流式 CLI 引擎
 │   │   ├── persistent-cli.ts   # NDJSON 常驻流式子进程会话管理器
 │   │   ├── keychain.ts         # 跨平台加密凭据库 (macOS Keychain / Windows DPAPI / Linux Secret Service)
+│   │   ├── instant.ts          # <1ms 零大模型极速指令快道 (滚动 / 标签页快捷键 / 打开应用)
+│   │   ├── safety-decider.ts   # 可插拔二次纯文本 AI 语义安审器 (Ollama / Provider)
+│   │   ├── replay.ts           # 分阶段耗时瀑布分析器 (Obs / Plan / Safe / Act / p50 / p95)
 │   │   ├── admin-server.ts     # 本地安全 Web 后台 (CSRF / Host / Origin / CSP) 与双语前端
-│   │   └── ...                 # router / safety-guard / cost-tracker / app-notes / recorder / trace-store
-│   └── test/                   # 33 项 Node.js 快脑与跨平台自动化单测
+│   │   └── ...                 # router (#1..#N 编号表) / safety-guard / cost-tracker / app-notes / recorder
+│   └── test/                   # 46 项 Node.js 快脑与跨平台自动化单测
 ├── plugin/                     # Antigravity Global Plugin 包（MCP Server / SEP-1865 Dashboard / Hooks / Skills）
 ├── scripts/                    # CLI (doctor / connect / start)、三端打包脚本与实机压测工具
 ├── .github/workflows/ci.yml    # 3-OS CI 矩阵 (ubuntu-latest + windows-latest + macos-15)

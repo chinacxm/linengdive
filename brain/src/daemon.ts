@@ -30,7 +30,7 @@ function openBrowserUrl(url: string): void {
 
 export interface HUDGoalEvent {
   goal?: string;
-  mode?: 'dry-run' | 'act' | 'guide' | 'antigravity';
+  mode?: 'dry-run' | 'act' | 'background' | 'guide' | 'antigravity';
 }
 
 export interface DaemonController {

@@ -4,13 +4,57 @@ import { EventEmitter } from 'node:events';
 import { promisify } from 'node:util';
 import type {
   AppLanguage,
+  BackgroundActionParams,
   CaptureFrame,
   DesktopContext,
   LinengDiveConfig,
+  LocalSpeechResult,
   NativeAdapter,
   OverlayAnnotation,
   PermissionStatus,
 } from '../types.ts';
+
+export function toWindowsSendKeys(keys: string[]): string | null {
+  if (!Array.isArray(keys) || keys.length === 0) return null;
+  let mods = '';
+  let main = '';
+  const specialMap: Record<string, string> = {
+    tab: '{TAB}',
+    enter: '{ENTER}',
+    return: '{ENTER}',
+    esc: '{ESC}',
+    escape: '{ESC}',
+    left: '{LEFT}',
+    right: '{RIGHT}',
+    up: '{UP}',
+    down: '{DOWN}',
+    backspace: '{BS}',
+    delete: '{DEL}',
+    space: ' ',
+    '[': '{[}',
+    ']': '{]}',
+  };
+  for (const raw of keys) {
+    const k = raw.trim().toLowerCase();
+    if (!k) continue;
+    if (k === 'ctrl' || k === 'control' || k === 'cmd' || k === 'command') {
+      if (!mods.includes('^')) mods += '^';
+    } else if (k === 'shift') {
+      if (!mods.includes('+')) mods += '+';
+    } else if (k === 'alt' || k === 'option') {
+      if (!mods.includes('%')) mods += '%';
+    } else if (specialMap[k]) {
+      main = specialMap[k];
+    } else if (/^f([1-9]|1[0-2])$/.test(k)) {
+      main = `{${k.toUpperCase()}}`;
+    } else if (/^[a-z0-9]$/.test(k)) {
+      main = k;
+    } else {
+      return null;
+    }
+  }
+  return main ? `${mods}${main}` : null;
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -717,6 +761,197 @@ $t.Start()
         LD_DUR: String(annotation.durationMs ?? 2500),
       },
     }).catch(() => {});
+  }
+
+  async performBackgroundAction(params: BackgroundActionParams): Promise<boolean> {
+    this.ensureNotAborted();
+    const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+if (-not ('System.Windows.Automation.AutomationElement' -as [type])) {
+  Add-Type -AssemblyName UIAutomationClient
+  Add-Type -AssemblyName UIAutomationTypes
+}
+if (-not ('LDWin32' -as [type])) {
+  Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class LDWin32 {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+}
+"@
+}
+$hwnd = [LDWin32]::GetForegroundWindow()
+if ($hwnd -eq [IntPtr]::Zero) { Write-Output "BG_FAIL"; exit 0 }
+$root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+if (-not $root) { Write-Output "BG_FAIL"; exit 0 }
+$all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+$targetId = [string]$env:LD_BG_ID
+$targetTitle = [string]$env:LD_BG_TITLE
+$targetRole = [string]$env:LD_BG_ROLE
+$kind = [string]$env:LD_BG_KIND
+$text = [string]$env:LD_BG_TEXT
+$matched = $null
+$idx = 0
+for ($i = 0; $i -lt $all.Count; $i++) {
+  $el = $all.Item($i)
+  $cur = $el.Current
+  if ($cur.IsOffscreen) { continue }
+  $r = $cur.BoundingRectangle
+  if ([double]::IsInfinity($r.Width) -or [double]::IsNaN($r.Width) -or $r.Width -le 1 -or $r.Height -le 1) { continue }
+  $title = if ($cur.IsPassword) { '' } else { [string]$cur.Name }
+  $role = if ($cur.ControlType) { $cur.ControlType.ProgrammaticName -replace '^ControlType\\.', 'UIA' } else { 'UIAElement' }
+  if (-not $title -and $role -notmatch 'Button|Edit|CheckBox|TabItem|MenuItem|Hyperlink|ComboBox') { continue }
+  $idx++
+  $id = "uia_$idx"
+  if ($targetId -and $id -eq $targetId) { $matched = $el; break }
+  if (-not $matched -and $targetTitle -and $title -eq $targetTitle) {
+    if (-not $targetRole -or $role -eq $targetRole) { $matched = $el }
+  }
+}
+if (-not $matched -or $matched.Current.IsPassword) { Write-Output "BG_FAIL"; exit 0 }
+$done = $false
+if ($kind -eq 'type') {
+  $vp = $null
+  if ($matched.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) {
+    $vp.SetValue($text)
+    $done = $true
+  }
+} else {
+  $ip = $null
+  $tp = $null
+  $sp = $null
+  if ($matched.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$ip)) {
+    $ip.Invoke(); $done = $true
+  } elseif ($matched.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$tp)) {
+    $tp.Toggle(); $done = $true
+  } elseif ($matched.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$sp)) {
+    $sp.Select(); $done = $true
+  }
+}
+if ($done) { Write-Output "BG_OK" } else { Write-Output "BG_FAIL" }
+`;
+    try {
+      const out = await this.runScript(script, {
+        timeoutMs: 8000,
+        env: {
+          LD_BG_ID: params.nodeId ?? '',
+          LD_BG_TITLE: params.title ?? '',
+          LD_BG_ROLE: params.role ?? '',
+          LD_BG_KIND: params.actionKind,
+          LD_BG_TEXT: params.text ?? '',
+        },
+      });
+      return out.includes('BG_OK');
+    } catch {
+      return false;
+    }
+  }
+
+  async openApp(appName: string): Promise<boolean> {
+    this.ensureNotAborted();
+    const trimmed = appName.trim();
+    if (
+      !trimmed ||
+      trimmed.length > 64 ||
+      trimmed.startsWith('-') ||
+      /[\/\\;&|`$<>]/.test(trimmed) ||
+      trimmed.includes('..') ||
+      trimmed.includes('://')
+    ) {
+      return false;
+    }
+    const script = `
+$ErrorActionPreference = 'Stop'
+$name = [string]$env:LD_OPEN_APP
+$aliases = @{
+  'calculator' = 'calc.exe'
+  'notepad' = 'notepad.exe'
+  'explorer' = 'explorer.exe'
+  'file explorer' = 'explorer.exe'
+  'paint' = 'mspaint.exe'
+}
+$key = $name.ToLowerInvariant()
+$target = if ($aliases.ContainsKey($key)) { $aliases[$key] } else { $name }
+try {
+  Start-Process -FilePath $target | Out-Null
+  Write-Output "APP_OK"
+} catch {
+  Write-Output "APP_FAIL"
+}
+`;
+    try {
+      const out = await this.runScript(script, {
+        timeoutMs: 6000,
+        env: { LD_OPEN_APP: trimmed },
+      });
+      return out.includes('APP_OK');
+    } catch {
+      return false;
+    }
+  }
+
+  async pressHotkey(keys: string[]): Promise<void> {
+    this.ensureNotAborted();
+    const sendSeq = toWindowsSendKeys(keys);
+    if (!sendSeq) {
+      throw new Error(`Unsupported Windows hotkey sequence: ${keys.join('+')}`);
+    }
+    const script = `
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.SendKeys]::SendWait($env:LD_SENDKEYS)
+`;
+    await this.runScript(script, {
+      timeoutMs: 4000,
+      env: { LD_SENDKEYS: sendSeq },
+    });
+  }
+
+  async listenOnce(opts?: { timeoutSec?: number; language?: AppLanguage }): Promise<LocalSpeechResult> {
+    this.ensureNotAborted();
+    const timeoutSec = Math.max(3, Math.min(20, opts?.timeoutSec ?? 7));
+    const locale = (opts?.language ?? this.language) === 'en' ? 'en-US' : 'zh-CN';
+    const script = `
+$ErrorActionPreference = 'Stop'
+try {
+  Add-Type -AssemblyName System.Speech
+  $rec = $null
+  try {
+    $ci = New-Object System.Globalization.CultureInfo($env:LD_SPEECH_LOCALE)
+    $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($ci)
+  } catch {
+    $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+  }
+  $rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
+  $rec.SetInputToDefaultAudioDevice()
+  $res = $rec.Recognize([TimeSpan]::FromSeconds([int]$env:LD_SPEECH_SEC))
+  $rec.Dispose()
+  if ($res -and $res.Text) {
+    [PSCustomObject]@{ ok = $true; transcript = [string]$res.Text; onDevice = $true; detail = 'Completed (System.Speech)' } | ConvertTo-Json -Compress
+  } else {
+    [PSCustomObject]@{ ok = $false; transcript = ''; onDevice = $true; detail = 'No speech detected' } | ConvertTo-Json -Compress
+  }
+} catch {
+  [PSCustomObject]@{ ok = $false; transcript = ''; onDevice = $true; detail = $_.Exception.Message } | ConvertTo-Json -Compress
+}
+`;
+    try {
+      const raw = await this.runScript(script, {
+        timeoutMs: (timeoutSec + 6) * 1000,
+        forceOneShot: true,
+        env: {
+          LD_SPEECH_SEC: String(timeoutSec),
+          LD_SPEECH_LOCALE: locale,
+        },
+      });
+      return JSON.parse(raw) as LocalSpeechResult;
+    } catch (err) {
+      return {
+        ok: false,
+        transcript: '',
+        onDevice: true,
+        detail: err instanceof Error ? err.message : String(err),
+      };
+    }
   }
 
   async updateHUD(_state: string, _text: string, _costUsd?: number): Promise<void> {

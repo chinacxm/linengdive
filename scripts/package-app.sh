@@ -50,15 +50,17 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.5.1</string>
+  <string>0.6.0</string>
   <key>CFBundleVersion</key>
-  <string>7</string>
+  <string>8</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>
-  <string>linengdive 需要访问麦克风以启用实时语音控制。</string>
+  <string>linengdive 需要访问麦克风以启用实时语音与本地离线听写控制。</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>linengdive 使用 macOS 本地离线语音识别将您的语音指令转为桌面动作（无需云端 API Key）。</string>
   <key>NSScreenCaptureUsageDescription</key>
   <string>linengdive 需要屏幕录制权限以按需识别屏幕界面元素（支持隐私窗口过滤）。</string>
 </dict>

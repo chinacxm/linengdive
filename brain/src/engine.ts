@@ -2,19 +2,28 @@ import crypto from 'node:crypto';
 import type {
   DesktopAction,
   DesktopContext,
+  ExecutionMode,
   LinengDiveConfig,
   NativeAdapter,
   ObservationEnvelope,
   SafetyDecision,
+  StepPhaseTimings,
   TraceEntry,
 } from './types.ts';
 import { AppNotesStore } from './app-notes.ts';
 import { CostTracker } from './cost-tracker.ts';
 import { FrameDiffDetector } from './frame-diff.ts';
 import { GeminiClient } from './gemini-client.ts';
+import { matchInstantCommand } from './instant.ts';
 import { UnifiedModelProvider } from './provider.ts';
 import { SkillRecorder } from './recorder.ts';
-import { HybridRouter, findBestAXNode } from './router.ts';
+import {
+  HybridRouter,
+  buildElementTable,
+  findBestAXNode,
+  resolveElementFromTable,
+} from './router.ts';
+import { SafetyDecider } from './safety-decider.ts';
 import { SafetyGuard } from './safety-guard.ts';
 import { TraceStore } from './trace-store.ts';
 
@@ -26,8 +35,10 @@ export interface GoalExecutionResult {
   actionType?: DesktopAction['type'];
   actionIntent?: string;
   usedLocalExactMatch?: boolean;
+  usedInstantFastPath?: boolean;
   pendingAction?: DesktopAction;
   safety?: SafetyDecision;
+  timings?: StepPhaseTimings;
   estimatedUsd: number;
   durationMs: number;
 }
@@ -84,6 +95,7 @@ export class LinengDiveEngine {
   readonly config: LinengDiveConfig;
   readonly adapter: NativeAdapter;
   readonly safetyGuard: SafetyGuard;
+  readonly safetyDecider: SafetyDecider;
   readonly costTracker: CostTracker;
   readonly router: HybridRouter;
   readonly gemini: GeminiClient;
@@ -103,6 +115,7 @@ export class LinengDiveEngine {
     this.router = new HybridRouter(config);
     this.gemini = new GeminiClient(config);
     this.provider = new UnifiedModelProvider(config);
+    this.safetyDecider = new SafetyDecider(config, this.provider);
     this.appNotes = new AppNotesStore(config.dataDir);
     this.recorder = new SkillRecorder(config.dataDir);
     this.traces = new TraceStore(config.dataDir);
@@ -121,7 +134,7 @@ export class LinengDiveEngine {
   async executeGoalLoop(
     goal: string,
     opts: {
-      mode?: 'act' | 'guide' | 'dry-run';
+      mode?: ExecutionMode;
       maxSteps?: number;
       maxRetriesPerStep?: number;
       settleDelayMs?: number;
@@ -206,8 +219,8 @@ export class LinengDiveEngine {
         };
       }
 
-      // Guidance, dry-run, or explicit done completes after rendering/acting
-      if (mode === 'guide' || mode === 'dry-run' || res.actionType === 'done') {
+      // Guidance, dry-run, single-shot instant fast-path, or explicit done completes after rendering/acting
+      if (mode === 'guide' || mode === 'dry-run' || res.actionType === 'done' || res.usedInstantFastPath) {
         return {
           sessionId,
           status: 'completed',
@@ -283,16 +296,19 @@ export class LinengDiveEngine {
 
   async executeGoal(
     goal: string,
-    opts: { mode?: 'act' | 'guide' | 'dry-run'; forceVisual?: boolean; l1FailedCount?: number; stepHistory?: string[] } = {},
+    opts: { mode?: ExecutionMode; forceVisual?: boolean; l1FailedCount?: number; stepHistory?: string[] } = {},
   ): Promise<GoalExecutionResult> {
     const start = Date.now();
     const sessionId = `gd_${crypto.randomBytes(4).toString('hex')}`;
-    const mode = opts.mode ?? 'act';
+    const mode: ExecutionMode = opts.mode ?? 'act';
     this.aborted = false;
 
     try {
+      const tObserve0 = Date.now();
       await this.adapter.resetAbort();
       const context = await this.adapter.getContext();
+      const observeMs = Date.now() - tObserve0;
+
       const envelope: ObservationEnvelope = {
         bundleId: context.bundleId,
         windowTitle: context.windowTitle,
@@ -301,124 +317,172 @@ export class LinengDiveEngine {
         capturedAt: Date.now(),
       };
 
-      // Step 1: Route to cheapest appropriate tier
-      const route = this.router.selectTier({
-        goal,
-        context,
-        forceVisual: opts.forceVisual,
-        l1FailedCount: opts.l1FailedCount,
-      });
-
-      if (route.tier === 'L0_DIRECT') {
-        return {
-          sessionId,
-          status: 'escalate_antigravity',
-          tierUsed: route.tier,
-          summary: `Routed to Antigravity native tools: ${route.reason}`,
-          estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
-          durationMs: Date.now() - start,
-        };
-      }
-
-      if (this.aborted) {
-        return this.abortedResult(sessionId, route.tier, start);
-      }
-
-      // Step 2: Produce next action via L1 (AX) or L2 (Visual), injecting Per-App Notes & stepHistory
-      const notes = this.config.appNotesEnabled
-        ? this.appNotes.getForApp(context.appName, context.bundleId)
-        : [];
+      const elementTable = buildElementTable(context.axNodes, 90);
       const history = opts.stepHistory ?? [];
       let usedLocalExactMatch = false;
+      let usedInstantFastPath = false;
       let action: DesktopAction;
-      if (route.tier === 'L1_AX_SEMANTIC') {
-        const localMatch = history.length === 0 ? findBestAXNode(context.axNodes, goal) : null;
-        if (localMatch) {
-          usedLocalExactMatch = true;
-          action = {
-            type: mode === 'guide' || mode === 'dry-run' ? 'annotate' : 'click',
-            tier: 'L1_AX_SEMANTIC',
-            targetNodeId: localMatch.id,
-            targetLabel: localMatch.title || localMatch.role,
-            x: localMatch.frame.x + localMatch.frame.width / 2,
-            y: localMatch.frame.y + localMatch.frame.height / 2,
-            rect: localMatch.frame,
-            intent:
-              mode === 'dry-run'
-                ? `[Dry-Run] Would click "${localMatch.title}"`
-                : mode === 'guide'
-                  ? `Highlight "${localMatch.title}"`
-                  : `Click "${localMatch.title}"`,
-            confidence: 0.9,
-          };
-          this.costTracker.record('L1_AX_SEMANTIC', 0, 0);
-        } else if (this.provider.isConfigured()) {
-          const planned = await this.provider.planFromAX(goal, context.appName, context.axNodes, notes, history);
-          this.costTracker.record('L1_AX_SEMANTIC', planned.inputTokens, planned.outputTokens, planned.modelUsed);
-          action = planned.action;
-        } else {
-          return {
-            sessionId,
-            status: 'error',
-            tierUsed: route.tier,
-            summary: `No exact AX match for "${goal}" and no model provider key is configured (switch to Demo mode or add API key in Admin Console).`,
-            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
-            durationMs: Date.now() - start,
-          };
-        }
+
+      const tPlan0 = Date.now();
+      const instantAction = history.length === 0 && !opts.forceVisual ? matchInstantCommand(goal) : null;
+
+      if (instantAction) {
+        usedInstantFastPath = true;
+        action = instantAction;
+        this.costTracker.record('L1_AX_SEMANTIC', 0, 0);
       } else {
-        // L2_VISUAL_CU
-        if (this.config.privacyMode === 'ax_only') {
+        // Step 1: Route to cheapest appropriate tier
+        const route = this.router.selectTier({
+          goal,
+          context,
+          forceVisual: opts.forceVisual,
+          l1FailedCount: opts.l1FailedCount,
+        });
+
+        if (route.tier === 'L0_DIRECT') {
           return {
             sessionId,
-            status: 'blocked',
+            status: 'escalate_antigravity',
             tierUsed: route.tier,
-            summary: 'Visual capture blocked by privacyMode=ax_only.',
+            summary: `Routed to Antigravity native tools: ${route.reason}`,
             estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
             durationMs: Date.now() - start,
           };
         }
-        if (!this.provider.isConfigured()) {
-          return {
-            sessionId,
-            status: 'error',
-            tierUsed: route.tier,
-            summary: 'L2 visual grounding requires a configured provider API key or Demo mode.',
-            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
-            durationMs: Date.now() - start,
-          };
+
+        if (this.aborted) {
+          return this.abortedResult(sessionId, route.tier, start);
         }
-        const activeWindowOnly = true;
-        const frame = await this.adapter.captureFrame({ activeWindowOnly });
-        this.frameDiff.check(frame.frameHash);
-        const planned = await this.provider.planFromScreenshot(goal, context.appName, frame, notes, history);
-        this.costTracker.record('L2_VISUAL_CU', planned.inputTokens, planned.outputTokens, planned.modelUsed);
-        action = { ...planned.action };
-        // Rescale visual model coordinates from downsampled/cropped frame back to logical screen space
-        if (action.x !== undefined && action.y !== undefined) {
-          const mapped = mapFrameCoordToScreen(action.x, action.y, frame, context, activeWindowOnly);
-          action.x = mapped.x;
-          action.y = mapped.y;
+
+        // Step 2: Produce next action via L1 (AX) or L2 (Visual), injecting Per-App Notes & stepHistory
+        const notes = this.config.appNotesEnabled
+          ? this.appNotes.getForApp(context.appName, context.bundleId)
+          : [];
+
+        if (route.tier === 'L1_AX_SEMANTIC') {
+          const localMatch = history.length === 0 ? findBestAXNode(context.axNodes, goal) : null;
+          if (localMatch) {
+            usedLocalExactMatch = true;
+            action = {
+              type: mode === 'guide' || mode === 'dry-run' ? 'annotate' : 'click',
+              tier: 'L1_AX_SEMANTIC',
+              targetNodeId: localMatch.id,
+              targetLabel: localMatch.title || localMatch.role,
+              x: localMatch.frame.x + localMatch.frame.width / 2,
+              y: localMatch.frame.y + localMatch.frame.height / 2,
+              rect: localMatch.frame,
+              intent:
+                mode === 'dry-run'
+                  ? `[Dry-Run] Would click "${localMatch.title}"`
+                  : mode === 'guide'
+                    ? `Highlight "${localMatch.title}"`
+                    : mode === 'background'
+                      ? `[Background] Invoke "${localMatch.title}"`
+                      : `Click "${localMatch.title}"`,
+              confidence: 0.9,
+            };
+            this.costTracker.record('L1_AX_SEMANTIC', 0, 0);
+          } else if (this.provider.isConfigured()) {
+            const planned = await this.provider.planFromAX(goal, context.appName, context.axNodes, notes, history);
+            this.costTracker.record('L1_AX_SEMANTIC', planned.inputTokens, planned.outputTokens, planned.modelUsed);
+            action = { ...planned.action };
+          } else {
+            return {
+              sessionId,
+              status: 'error',
+              tierUsed: route.tier,
+              summary: `No exact AX match for "${goal}" and no model provider key is configured (switch to Demo mode or add API key in Admin Console).`,
+              estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+              durationMs: Date.now() - start,
+            };
+          }
+        } else {
+          // L2_VISUAL_CU
+          if (this.config.privacyMode === 'ax_only') {
+            return {
+              sessionId,
+              status: 'blocked',
+              tierUsed: route.tier,
+              summary: 'Visual capture blocked by privacyMode=ax_only.',
+              estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+              durationMs: Date.now() - start,
+            };
+          }
+          if (!this.provider.isConfigured()) {
+            return {
+              sessionId,
+              status: 'error',
+              tierUsed: route.tier,
+              summary: 'L2 visual grounding requires a configured provider API key or Demo mode.',
+              estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+              durationMs: Date.now() - start,
+            };
+          }
+          const activeWindowOnly = true;
+          const frame = await this.adapter.captureFrame({ activeWindowOnly });
+          this.frameDiff.check(frame.frameHash);
+          const planned = await this.provider.planFromScreenshot(
+            goal,
+            context.appName,
+            frame,
+            notes,
+            history,
+            context.axNodes,
+          );
+          this.costTracker.record('L2_VISUAL_CU', planned.inputTokens, planned.outputTokens, planned.modelUsed);
+          action = { ...planned.action };
+          // Rescale visual model coordinates from downsampled/cropped frame back to logical screen space
+          if (action.x !== undefined && action.y !== undefined) {
+            const mapped = mapFrameCoordToScreen(action.x, action.y, frame, context, activeWindowOnly);
+            action.x = mapped.x;
+            action.y = mapped.y;
+          }
         }
       }
 
-      // Step 3: Safety Guard evaluation
-      const safety = this.safetyGuard.evaluate({
+      // Snap `#1..#N` targetIndex / targetNodeId deterministically to exact AX element center & frame
+      const resolvedEl = resolveElementFromTable(elementTable, action);
+      if (resolvedEl) {
+        action = {
+          ...action,
+          targetIndex: resolvedEl.index,
+          targetNodeId: resolvedEl.id,
+          targetLabel: action.targetLabel || resolvedEl.title,
+          x: resolvedEl.cx,
+          y: resolvedEl.cy,
+          rect: resolvedEl.frame,
+        };
+      }
+      const planMs = Date.now() - tPlan0;
+
+      // Step 3: Deterministic SafetyGuard + Optional Secondary AI SafetyDecider
+      const tSafety0 = Date.now();
+      let safety = this.safetyGuard.evaluate({
         context,
         action,
         goal,
         dryRun: mode === 'dry-run',
         budgetExceeded: this.costTracker.getSummary().budgetExceeded,
       });
+      safety = await this.safetyDecider.review({
+        baseDecision: safety,
+        context,
+        action,
+        goal,
+        dryRun: mode === 'dry-run',
+      });
+      const safetyMs = Date.now() - tSafety0;
 
       if (safety.decision === 'deny') {
-        this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', safety.reason);
+        const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: 0 };
+        this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', safety.reason, mode, timings);
         return {
           sessionId,
           status: 'blocked',
           tierUsed: action.tier,
           summary: safety.reason,
           safety,
+          timings,
           estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
           durationMs: Date.now() - start,
         };
@@ -426,10 +490,11 @@ export class LinengDiveEngine {
 
       if (safety.decision === 'ask') {
         await this.adapter.updateHUD('confirming', `需确认: ${action.intent}`);
-        if (mode === 'act' && this.adapter.requestConfirm) {
+        if ((mode === 'act' || mode === 'background') && this.adapter.requestConfirm) {
           const approved = await this.adapter.requestConfirm(action.intent, safety.reason, 30);
           if (!approved) {
-            this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', `Confirm rejected: ${safety.reason}`);
+            const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: 0 };
+            this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', `Confirm rejected: ${safety.reason}`, mode, timings);
             return {
               sessionId,
               status: 'blocked',
@@ -437,12 +502,14 @@ export class LinengDiveEngine {
               summary: `Rejected by native Confirm card: ${safety.reason}`,
               pendingAction: action,
               safety,
+              timings,
               estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
               durationMs: Date.now() - start,
             };
           }
         } else {
-          this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', safety.reason);
+          const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: 0 };
+          this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', safety.reason, mode, timings);
           return {
             sessionId,
             status: 'needs_confirmation',
@@ -450,6 +517,7 @@ export class LinengDiveEngine {
             summary: safety.reason,
             pendingAction: action,
             safety,
+            timings,
             estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
             durationMs: Date.now() - start,
           };
@@ -461,19 +529,23 @@ export class LinengDiveEngine {
         return this.abortedResult(sessionId, action.tier, start);
       }
 
-      // v0.4.0 Envelope Stale-Coordinate Fence: refuse mutating input if frontmost app changed while thinking
+      const tAct0 = Date.now();
+
+      // v0.4.0 Envelope Stale-Coordinate Fence: refuse mutating window input if frontmost app changed while thinking
       if (
-        mode === 'act' &&
+        (mode === 'act' || mode === 'background') &&
         (action.type === 'click' ||
           action.type === 'double_click' ||
           action.type === 'right_click' ||
           action.type === 'type' ||
-          action.type === 'scroll')
+          action.type === 'scroll' ||
+          action.type === 'hotkey')
       ) {
         const freshCtx = await this.adapter.getContext().catch(() => null);
         if (freshCtx && envelope.bundleId && freshCtx.bundleId && freshCtx.bundleId !== envelope.bundleId) {
           const fenceMsg = `Aborted (stale_envelope_app_changed): active app changed from ${envelope.bundleId} to ${freshCtx.bundleId}`;
-          this.logTrace(sessionId, freshCtx, action, safety, Date.now() - start, 'aborted', fenceMsg);
+          const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
+          this.logTrace(sessionId, freshCtx, action, safety, Date.now() - start, 'aborted', fenceMsg, mode, timings);
           await this.adapter.updateHUD('stopped', `目标应用已切换 (${envelope.bundleId} → ${freshCtx.bundleId})，已中止防误点`);
           return {
             sessionId,
@@ -481,6 +553,7 @@ export class LinengDiveEngine {
             tierUsed: action.tier,
             summary: fenceMsg,
             safety,
+            timings,
             estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
             durationMs: Date.now() - start,
           };
@@ -491,18 +564,21 @@ export class LinengDiveEngine {
         const previewRect = action.rect ?? (
           action.x !== undefined && action.y !== undefined
             ? { x: action.x - 24, y: action.y - 16, width: 48, height: 32 }
-            : undefined
+            : context.windowFrame ?? {
+                x: Math.round(context.displayWidth / 2 - 120),
+                y: Math.round(context.displayHeight / 2 - 28),
+                width: 240,
+                height: 56,
+              }
         );
-        if (previewRect) {
-          await this.adapter.drawOverlay({
-            kind: 'highlight',
-            rect: previewRect,
-            label: `[演练] ${action.intent}`,
-            stepNumber: 1,
-            colorHex: '#F59E0B',
-            durationMs: 6000,
-          });
-        }
+        await this.adapter.drawOverlay({
+          kind: 'highlight',
+          rect: previewRect,
+          label: `[演练] ${action.intent}`,
+          stepNumber: 1,
+          colorHex: '#F59E0B',
+          durationMs: 6000,
+        });
         await this.adapter.updateHUD('guiding', `[演练未点击] ${action.intent}`);
       } else if (mode === 'guide' || action.type === 'annotate') {
         if (action.rect) {
@@ -516,6 +592,90 @@ export class LinengDiveEngine {
           });
         }
         await this.adapter.updateHUD('guiding', `已高亮: ${action.targetLabel ?? goal}`);
+      } else if (mode === 'background') {
+        // v0.6.0 Zero-Pointer-Takeover Background Mode: NEVER move the physical mouse cursor!
+        if (action.type === 'click' || action.type === 'double_click') {
+          const canInvoke = Boolean(this.adapter.performBackgroundAction && (action.targetNodeId || action.targetLabel));
+          const ok = canInvoke
+            ? await this.adapter.performBackgroundAction!({
+                nodeId: action.targetNodeId,
+                role: resolvedEl?.role,
+                title: action.targetLabel ?? resolvedEl?.title,
+                actionKind: 'click',
+              })
+            : false;
+          if (!ok) {
+            const bgErr = 'Background mode requires an actionable accessibility element (physical mouse movement is disabled; switch to act mode for raw pixel clicks).';
+            const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
+            this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', bgErr, mode, timings);
+            return {
+              sessionId,
+              status: 'blocked',
+              tierUsed: action.tier,
+              summary: bgErr,
+              safety,
+              timings,
+              estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+              durationMs: Date.now() - start,
+            };
+          }
+          await this.adapter.updateHUD('acting', `[后台免抢鼠标] ${action.intent}`, this.costTracker.getSummary().totalEstimatedUsd);
+        } else if (action.type === 'type' && action.text) {
+          const ok = this.adapter.performBackgroundAction
+            ? await this.adapter.performBackgroundAction({
+                nodeId: action.targetNodeId,
+                role: resolvedEl?.role,
+                title: action.targetLabel ?? resolvedEl?.title,
+                actionKind: 'type',
+                text: action.text,
+              })
+            : false;
+          if (!ok) {
+            const bgErr = 'Background typing requires an accessibility editable value field (switch to act mode for simulated keystrokes).';
+            const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
+            this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', bgErr, mode, timings);
+            return {
+              sessionId,
+              status: 'blocked',
+              tierUsed: action.tier,
+              summary: bgErr,
+              safety,
+              timings,
+              estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+              durationMs: Date.now() - start,
+            };
+          }
+          await this.adapter.updateHUD('acting', `[后台填入] ${action.intent}`, this.costTracker.getSummary().totalEstimatedUsd);
+        } else if (action.type === 'right_click') {
+          const bgErr = 'Background mode does not move the mouse for right_click; switch to act mode.';
+          const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
+          this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', bgErr, mode, timings);
+          return {
+            sessionId,
+            status: 'blocked',
+            tierUsed: action.tier,
+            summary: bgErr,
+            safety,
+            timings,
+            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+            durationMs: Date.now() - start,
+          };
+        } else if (action.type === 'scroll') {
+          await this.adapter.scroll(action.deltaY ?? -120, action.deltaX ?? 0);
+        } else if (action.type === 'hotkey' && action.keys?.length) {
+          if (!this.adapter.pressHotkey) {
+            throw new Error('Current platform adapter does not support hotkey synthesis.');
+          }
+          await this.adapter.pressHotkey(action.keys);
+        } else if (action.type === 'open_app' && action.appName) {
+          if (!this.adapter.openApp) {
+            throw new Error('Current platform adapter does not support openApp.');
+          }
+          const ok = await this.adapter.openApp(action.appName);
+          if (!ok) {
+            throw new Error(`Failed to open application: ${action.appName}`);
+          }
+        }
       } else if (action.type === 'click' || action.type === 'double_click' || action.type === 'right_click') {
         const x = action.x ?? 0;
         const y = action.y ?? 0;
@@ -532,10 +692,25 @@ export class LinengDiveEngine {
         await this.adapter.typeText(action.text);
       } else if (action.type === 'scroll') {
         await this.adapter.scroll(action.deltaY ?? -120, action.deltaX ?? 0);
+      } else if (action.type === 'hotkey' && action.keys?.length) {
+        if (!this.adapter.pressHotkey) {
+          throw new Error('Current platform adapter does not support hotkey synthesis.');
+        }
+        await this.adapter.pressHotkey(action.keys);
+      } else if (action.type === 'open_app' && action.appName) {
+        if (!this.adapter.openApp) {
+          throw new Error('Current platform adapter does not support openApp.');
+        }
+        const ok = await this.adapter.openApp(action.appName);
+        if (!ok) {
+          throw new Error(`Failed to open application: ${action.appName}`);
+        }
       }
 
+      const actMs = Date.now() - tAct0;
+      const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs };
       const elapsed = Date.now() - start;
-      this.logTrace(sessionId, context, action, safety, elapsed, 'ok');
+      this.logTrace(sessionId, context, action, safety, elapsed, 'ok', undefined, mode, timings);
       return {
         sessionId,
         status: 'completed',
@@ -543,8 +718,10 @@ export class LinengDiveEngine {
         actionType: action.type,
         actionIntent: action.intent,
         usedLocalExactMatch,
+        usedInstantFastPath,
         summary: `Completed (${action.tier}): ${action.intent}`,
         safety,
+        timings,
         estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
         durationMs: elapsed,
       };
@@ -580,6 +757,8 @@ export class LinengDiveEngine {
     durationMs: number,
     outcome: TraceEntry['outcome'],
     error?: string,
+    mode?: ExecutionMode,
+    timings?: StepPhaseTimings,
   ): void {
     this.traces.append({
       id: `tr_${crypto.randomBytes(4).toString('hex')}`,
@@ -589,9 +768,11 @@ export class LinengDiveEngine {
       bundleId: context.bundleId,
       windowTitle: context.windowTitle,
       tier: action.tier,
+      mode,
       action,
       safety,
       durationMs,
+      timings,
       outcome,
       error,
     });

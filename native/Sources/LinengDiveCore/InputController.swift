@@ -276,6 +276,37 @@ public final class InputController: @unchecked Sendable {
         event.post(tap: .cghidEventTap)
     }
 
+    public func pressNamedHotkey(keys: [String]) throws -> Bool {
+        guard !keys.isEmpty else { return false }
+        var flags: CGEventFlags = []
+        var mainKey = ""
+        for raw in keys {
+            let k = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            switch k {
+            case "cmd", "command", "meta", "super":
+                flags.insert(.maskCommand)
+            case "ctrl", "control":
+                flags.insert(.maskControl)
+            case "shift":
+                flags.insert(.maskShift)
+            case "alt", "opt", "option":
+                flags.insert(.maskAlternate)
+            default:
+                mainKey = k
+            }
+        }
+        let keyCodeMap: [String: CGKeyCode] = [
+            "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+            "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "o": 31, "u": 32,
+            "[": 33, "i": 34, "p": 35, "return": 36, "enter": 36, "l": 37, "j": 38, "]": 30,
+            "k": 40, "n": 45, "m": 46, "tab": 48, "space": 49, "escape": 53, "esc": 53,
+            "left": 123, "right": 124, "down": 125, "up": 126
+        ]
+        guard let code = keyCodeMap[mainKey] else { return false }
+        try pressHotkey(keyCode: code, flags: flags)
+        return true
+    }
+
     public func pressHotkey(keyCode: CGKeyCode, flags: CGEventFlags) throws {
         try ensureNotAborted()
         guard let down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),

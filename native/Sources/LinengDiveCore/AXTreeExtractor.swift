@@ -8,6 +8,9 @@ import CoreGraphics
 public final class AXTreeExtractor: @unchecked Sendable {
     public let maxDepth: Int
     public let maxNodes: Int
+    private let cacheLock = NSLock()
+    private var elementCache: [String: AXUIElement] = [:]
+    private var metaCache: [String: (role: String, title: String)] = [:]
 
     public init(maxDepth: Int = 8, maxNodes: Int = 250) {
         self.maxDepth = maxDepth
@@ -30,6 +33,8 @@ public final class AXTreeExtractor: @unchecked Sendable {
         var windowFrame: RectDTO? = nil
         var nodes: [AXNodeDTO] = []
         var counter = 0
+        var localElements: [String: AXUIElement] = [:]
+        var localMeta: [String: (role: String, title: String)] = [:]
 
         if pid > 0 && AXIsProcessTrusted() {
             let appElement = AXUIElementCreateApplication(pid)
@@ -56,12 +61,19 @@ public final class AXTreeExtractor: @unchecked Sendable {
                 if let root = buildNode(
                     element: windowElement,
                     depth: 0,
-                    counter: &counter
+                    counter: &counter,
+                    elements: &localElements,
+                    meta: &localMeta
                 ) {
                     nodes = [root]
                 }
             }
         }
+
+        cacheLock.lock()
+        elementCache = localElements
+        metaCache = localMeta
+        cacheLock.unlock()
 
         let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
         return DesktopContextDTO(
@@ -78,10 +90,75 @@ public final class AXTreeExtractor: @unchecked Sendable {
         )
     }
 
+    /// Background Mode: Performs an AX action (`AXPress` / value assignment) directly on the
+    /// target element without moving the user's physical mouse cursor or stealing focus.
+    public func performBackgroundAction(
+        nodeId: String?,
+        role: String?,
+        title: String?,
+        actionKind: String,
+        text: String?
+    ) -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+
+        func resolveCached() -> AXUIElement? {
+            cacheLock.lock()
+            defer { cacheLock.unlock() }
+            if let nid = nodeId, !nid.isEmpty, let el = elementCache[nid] {
+                return el
+            }
+            if let t = title?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
+                let lowerT = t.lowercased()
+                let lowerR = role?.lowercased()
+                for (id, info) in metaCache {
+                    let roleOk = (lowerR == nil || lowerR!.isEmpty || info.role.lowercased() == lowerR!)
+                    if roleOk && info.title.lowercased() == lowerT, let el = elementCache[id] {
+                        return el
+                    }
+                }
+                for (id, info) in metaCache {
+                    if info.title.lowercased().contains(lowerT), let el = elementCache[id] {
+                        return el
+                    }
+                }
+            }
+            return nil
+        }
+
+        var target = resolveCached()
+        if target == nil {
+            _ = extractFrontmostContext()
+            target = resolveCached()
+        }
+        guard let element = target else { return false }
+
+        if actionKind == "type" {
+            let roleName = copyStringAttribute(element, kAXRoleAttribute as CFString) ?? ""
+            if roleName == "AXSecureTextField" { return false }
+            _ = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            let val = (text ?? "") as CFString
+            return AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, val) == .success
+        }
+
+        // Default: click / press via AXPress -> AXConfirm -> AXPick
+        if AXUIElementPerformAction(element, kAXPressAction as CFString) == .success {
+            return true
+        }
+        if AXUIElementPerformAction(element, kAXConfirmAction as CFString) == .success {
+            return true
+        }
+        if AXUIElementPerformAction(element, kAXPickAction as CFString) == .success {
+            return true
+        }
+        return false
+    }
+
     private func buildNode(
         element: AXUIElement,
         depth: Int,
-        counter: inout Int
+        counter: inout Int,
+        elements: inout [String: AXUIElement],
+        meta: inout [String: (role: String, title: String)]
     ) -> AXNodeDTO? {
         guard depth <= maxDepth, counter < maxNodes else { return nil }
 
@@ -110,7 +187,13 @@ public final class AXTreeExtractor: @unchecked Sendable {
             if err == .success, let rawChildren = childrenRef as? [AXUIElement] {
                 for child in rawChildren {
                     if counter >= maxNodes { break }
-                    if let childDTO = buildNode(element: child, depth: depth + 1, counter: &counter) {
+                    if let childDTO = buildNode(
+                        element: child,
+                        depth: depth + 1,
+                        counter: &counter,
+                        elements: &elements,
+                        meta: &meta
+                    ) {
                         childDTOs.append(childDTO)
                     }
                 }
@@ -135,6 +218,8 @@ public final class AXTreeExtractor: @unchecked Sendable {
 
         counter += 1
         let nodeId = "ax_\(counter)"
+        elements[nodeId] = element
+        meta[nodeId] = (role: role, title: title)
         return AXNodeDTO(
             id: nodeId,
             role: role,

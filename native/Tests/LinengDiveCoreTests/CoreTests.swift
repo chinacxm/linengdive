@@ -85,3 +85,19 @@ import Testing
     #expect(cancelled == true)
     #expect(controller.isAborted() == true)
 }
+
+@MainActor
+@Test func localSpeechOutcomeCodableAndHUDBackgroundMode() throws {
+    let outcome = LocalSpeechOutcome(ok: true, transcript: "打开暗黑模式", onDevice: true, detail: "Completed (final)")
+    let encoded = try JSONEncoder().encode(outcome)
+    let decoded = try JSONDecoder().decode(LocalSpeechOutcome.self, from: encoded)
+    #expect(decoded.ok == true)
+    #expect(decoded.transcript == "打开暗黑模式")
+    #expect(decoded.onDevice == true)
+
+    let model = HUDModel()
+    model.mode = "background"
+    model.dictating = true
+    #expect(model.mode == "background")
+    #expect(model.dictating == true)
+}

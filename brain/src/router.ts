@@ -1,4 +1,14 @@
-import type { AXNode, DesktopContext, LinengDiveConfig, GroundingTier } from './types.ts';
+import type { AXNode, DesktopContext, LinengDiveConfig, GroundingTier, Rect } from './types.ts';
+
+export interface IndexedAXElement {
+  index: number;
+  id: string;
+  role: string;
+  title: string;
+  cx: number;
+  cy: number;
+  frame: Rect;
+}
 
 export interface RouteDecision {
   tier: GroundingTier;
@@ -76,6 +86,50 @@ export function flattenAXNodes(nodes: AXNode[], maxItems = 120): AXNode[] {
     }
   }
   return out;
+}
+
+/**
+ * Builds a numbered `#1..#N` element table (Open-Skydive / Set-of-Marks style)
+ * so models can reference `targetIndex: N` deterministically without coordinate hallucination.
+ */
+export function buildElementTable(nodes: AXNode[], maxItems = 90): IndexedAXElement[] {
+  return flattenAXNodes(nodes, maxItems).map((n, idx) => ({
+    index: idx + 1,
+    id: n.id,
+    role: n.role,
+    title: n.title || n.description || n.value || n.role,
+    cx: Math.round(n.frame.x + n.frame.width / 2),
+    cy: Math.round(n.frame.y + n.frame.height / 2),
+    frame: n.frame,
+  }));
+}
+
+export function formatElementTableForPrompt(table: IndexedAXElement[]): string {
+  return table
+    .map((e) => `#${e.index} [${e.role}] "${e.title.replace(/"/g, "'")}" @(${e.cx},${e.cy}) id=${e.id}`)
+    .join('\n');
+}
+
+export function resolveElementFromTable(
+  table: IndexedAXElement[],
+  ref: { targetIndex?: number; targetNodeId?: string },
+): IndexedAXElement | null {
+  if (typeof ref.targetIndex === 'number' && ref.targetIndex >= 1) {
+    const byIdx = table.find((e) => e.index === ref.targetIndex);
+    if (byIdx) return byIdx;
+  }
+  if (ref.targetNodeId) {
+    const raw = ref.targetNodeId.trim();
+    const hashMatch = raw.match(/^#?(\d+)$/);
+    if (hashMatch) {
+      const idx = Number(hashMatch[1]);
+      const byHash = table.find((e) => e.index === idx);
+      if (byHash) return byHash;
+    }
+    const byId = table.find((e) => e.id === raw);
+    if (byId) return byId;
+  }
+  return null;
 }
 
 /** Deterministic local fuzzy matcher used before or alongside LLM L1 grounding. */

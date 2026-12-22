@@ -1,5 +1,5 @@
 import type { AXNode, CaptureFrame, DesktopAction, LinengDiveConfig } from './types.ts';
-import { flattenAXNodes } from './router.ts';
+import { buildElementTable, formatElementTableForPrompt } from './router.ts';
 
 export interface ModelPlanResult {
   action: DesktopAction;
@@ -31,39 +31,33 @@ export class GeminiClient {
       throw new Error('GEMINI_API_KEY is not configured');
     }
 
-    const compact = flattenAXNodes(nodes, 100).map((n) => ({
-      id: n.id,
-      role: n.role,
-      title: n.title,
-      value: n.value ?? undefined,
-      cx: Math.round(n.frame.x + n.frame.width / 2),
-      cy: Math.round(n.frame.y + n.frame.height / 2),
-    }));
-
+    const table = buildElementTable(nodes, 90);
     const prompt = [
       `You are linengdive's fast desktop grounding agent.`,
       `Active app: ${appName}.`,
       `User goal: ${goal}`,
-      `Pick the single next UI action from these accessibility nodes (JSON only, no markdown):`,
-      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetNodeId":"ax_x","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.0}`,
-      `Nodes: ${JSON.stringify(compact)}`,
+      `Pick the single next UI action from these numbered #1..#N elements (JSON only, no markdown):`,
+      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetIndex":1,"targetNodeId":"ax_x","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.0}`,
+      `Elements:\n${formatElementTableForPrompt(table)}`,
     ].join('\n');
 
     return this.callGenerateContent(this.config.l1Model, [{ text: prompt }], 'L1_AX_SEMANTIC');
   }
 
-  async planFromScreenshot(goal: string, appName: string, frame: CaptureFrame): Promise<ModelPlanResult> {
+  async planFromScreenshot(goal: string, appName: string, frame: CaptureFrame, nodes: AXNode[] = []): Promise<ModelPlanResult> {
     if (!this.hasApiKey()) {
       throw new Error('GEMINI_API_KEY is not configured');
     }
 
+    const table = buildElementTable(nodes, 40);
     const prompt = [
       `You are linengdive's visual computer-use fallback agent.`,
       `Active app: ${appName}. Screen dimensions: ${frame.width}x${frame.height}.`,
       `User goal: ${goal}`,
+      table.length ? `Known UI marks (#N):\n${formatElementTableForPrompt(table)}` : '',
       `Return ONLY valid JSON for the single next action:`,
-      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.0}`,
-    ].join('\n');
+      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetIndex":1,"targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.0}`,
+    ].filter(Boolean).join('\n');
 
     return this.callGenerateContent(
       this.config.l2Model,
@@ -166,6 +160,7 @@ export class GeminiClient {
       x: parsed.x,
       y: parsed.y,
       text: parsed.text,
+      targetIndex: typeof parsed.targetIndex === 'number' ? parsed.targetIndex : undefined,
       targetNodeId: parsed.targetNodeId,
       targetLabel: parsed.targetLabel,
       intent: parsed.intent ?? 'Planned by Gemini',

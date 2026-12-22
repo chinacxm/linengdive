@@ -8,6 +8,7 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
     private let screenCapture = ScreenCaptureService()
     private let inputController = InputController()
     private let audioPipeline = AudioPipeline()
+    private let localSpeech = LocalSpeechRecognizer()
     private let overlay = OverlayWindowController()
     private let hud = FloatingHUDController()
     private let confirmCard = ConfirmCardController()
@@ -36,6 +37,9 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
                 method: "hud.voice_toggled",
                 params: .object(["enabled": .bool(enabled)])
             ))
+        }
+        hud.model.onDictateOnce = { [weak self] in
+            self?.startOfflineDictation()
         }
 
         audioPipeline.onSpeechChunk = { [weak self] pcmData, rms in
@@ -165,6 +169,7 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: lang.t("语言 / Language: 切换为 English", "Language / 语言: Switch to 中文"), action: #selector(toggleLanguage), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: lang.t("显示/隐藏 HUD (Ctrl+Space)", "Show/Hide HUD (Ctrl+Space)"), action: #selector(toggleHUD), keyEquivalent: "")
+        menu.addItem(withTitle: lang.t("本地离线语音口述 (免 Key)…", "On-Device Offline Dictation…"), action: #selector(triggerOfflineDictationMenu), keyEquivalent: "")
         menu.addItem(withTitle: lang.t("打开辅助功能权限设置…", "Open Accessibility Settings…"), action: #selector(openAccessibilityPrefs), keyEquivalent: "")
         menu.addItem(withTitle: lang.t("打开屏幕录制权限设置…", "Open Screen Recording Settings…"), action: #selector(openScreenRecordingPrefs), keyEquivalent: "")
         menu.addItem(withTitle: lang.t("急停并清空标注", "Emergency Stop & Clear"), action: #selector(emergencyStop), keyEquivalent: "")
@@ -264,6 +269,52 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func toggleHUD() { hud.toggle() }
+    @objc private func triggerOfflineDictationMenu() { startOfflineDictation() }
+
+    private func startOfflineDictation() {
+        guard !hud.model.dictating else {
+            localSpeech.stop()
+            hud.model.dictating = false
+            return
+        }
+        hud.model.dictating = true
+        let lang = LanguageStore.shared.current
+        hud.updateStatus(
+            state: .listening,
+            text: lang == .zh ? "离线听写中（请直接说出指令）…" : "Listening offline (speak your goal)…"
+        )
+        Task { @MainActor in
+            let res = await localSpeech.listenOnce(timeoutSec: 8, language: lang)
+            hud.model.dictating = false
+            if res.ok && !res.transcript.isEmpty {
+                hud.updateStatus(state: .thinking, text: "离线识别: \(res.transcript)")
+                ipc.broadcastEvent(RPCEvent(
+                    method: "hud.goal_submitted",
+                    params: .object([
+                        "goal": .string(res.transcript),
+                        "mode": .string(hud.model.mode)
+                    ])
+                ))
+            } else {
+                hud.updateStatus(state: .idle, text: lang == .zh ? "离线听写未捕获内容: \(res.detail)" : "Dictation ended: \(res.detail)")
+            }
+        }
+    }
+
+    private func openApplicationByName(_ appName: String) -> Bool {
+        let trimmed = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("-") else { return false }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        proc.arguments = ["-a", trimmed]
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            return proc.terminationStatus == 0
+        } catch {
+            return false
+        }
+    }
     @objc private func emergencyStop() { inputController.triggerEmergencyStop(reason: "menu_stop") }
     @objc private func quitApp() { NSApp.terminate(nil) }
 
@@ -335,6 +386,38 @@ final class LinengDiveDelegate: NSObject, NSApplicationDelegate {
                 let dx = Int32(req.params?["deltaX"]?.intValue ?? 0)
                 try inputController.scroll(deltaY: dy, deltaX: dx)
                 return RPCResponse(id: req.id, result: .object(["ok": .bool(true)]))
+
+            case "input.hotkey":
+                let keys = req.params?["keys"]?.arrayValue?.compactMap { $0.stringValue } ?? []
+                let ok = try inputController.pressNamedHotkey(keys: keys)
+                return RPCResponse(id: req.id, result: .object(["ok": .bool(ok)]))
+
+            case "app.open":
+                let appName = req.params?["appName"]?.stringValue ?? ""
+                let ok = openApplicationByName(appName)
+                return RPCResponse(id: req.id, result: .object(["ok": .bool(ok)]))
+
+            case "ax.perform_action":
+                let nodeId = req.params?["targetNodeId"]?.stringValue
+                let role = req.params?["targetRole"]?.stringValue
+                let title = req.params?["targetLabel"]?.stringValue
+                let actionKind = req.params?["actionType"]?.stringValue ?? "click"
+                let text = req.params?["text"]?.stringValue
+                let ok = axExtractor.performBackgroundAction(
+                    nodeId: nodeId,
+                    role: role,
+                    title: title,
+                    actionKind: actionKind,
+                    text: text
+                )
+                return RPCResponse(id: req.id, result: .object(["ok": .bool(ok)]))
+
+            case "speech.listen_once":
+                let timeoutSec = req.params?["timeoutSec"]?.intValue ?? 7
+                let langStr = req.params?["language"]?.stringValue ?? LanguageStore.shared.current.rawValue
+                let lang = AppLanguage(rawValue: langStr) ?? .zh
+                let outcome = await localSpeech.listenOnce(timeoutSec: timeoutSec, language: lang)
+                return RPCResponse(id: req.id, result: encodeToJSONValue(outcome))
 
             case "overlay.draw":
                 if let p = req.params,

@@ -40,7 +40,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         goal: { type: 'string', description: 'Natural language desktop UI goal.' },
-        mode: { type: 'string', enum: ['act', 'guide'], default: 'act' },
+        mode: { type: 'string', enum: ['act', 'background', 'guide', 'dry-run'], default: 'act' },
         forceVisual: { type: 'boolean', default: false },
       },
       required: ['goal'],
@@ -147,7 +147,10 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
 
   if (name === 'desktop_execute_goal') {
     const goal = String(args.goal ?? '');
-    const mode = args.mode === 'guide' ? 'guide' : 'act';
+    const mode =
+      args.mode === 'guide' || args.mode === 'background' || args.mode === 'dry-run'
+        ? args.mode
+        : 'act';
     const maxSteps = typeof args.maxSteps === 'number' ? args.maxSteps : undefined;
     const res = await engine.executeGoalLoop(goal, {
       mode,

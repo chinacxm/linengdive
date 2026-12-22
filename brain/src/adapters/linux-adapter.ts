@@ -8,6 +8,7 @@ import { resolveBinaryPath } from '../provider.ts';
 import type {
   AppLanguage,
   AXNode,
+  BackgroundActionParams,
   CaptureFrame,
   DesktopContext,
   LinengDiveConfig,
@@ -89,6 +90,7 @@ export interface LinuxCapabilities {
   python3: string | null;
   secretTool: string | null;
   audioRecord: string | null;
+  gtkLaunch?: string | null;
 }
 
 export function detectLinuxCapabilities(env: NodeJS.ProcessEnv = process.env): LinuxCapabilities {
@@ -116,6 +118,7 @@ export function detectLinuxCapabilities(env: NodeJS.ProcessEnv = process.env): L
     python3: resolveBinaryPath('python3') ?? null,
     secretTool: resolveBinaryPath('secret-tool') ?? null,
     audioRecord: resolveBinaryPath('pw-record') ?? resolveBinaryPath('parecord') ?? resolveBinaryPath('arecord') ?? null,
+    gtkLaunch: resolveBinaryPath('gtk-launch') ?? null,
   };
 }
 
@@ -477,6 +480,175 @@ print(json.dumps(out))
       return;
     }
     throw new Error('Linux scroll requires xdotool (X11) or ydotool (Wayland).');
+  }
+
+  async performBackgroundAction(params: BackgroundActionParams): Promise<boolean> {
+    this.ensureNotAborted();
+    if (!this.caps.python3 || this.caps.sessionType === 'headless') return false;
+    const pyScript = `
+import json, sys
+try:
+  import pyatspi
+  req = json.loads(sys.stdin.read() or "{}")
+except Exception:
+  print("BG_FAIL"); sys.exit(0)
+target_id = req.get("nodeId") or ""
+target_title = req.get("title") or ""
+target_role = req.get("role") or ""
+kind = req.get("actionKind") or "click"
+text = req.get("text") or ""
+matched = None
+idx = 0
+try:
+  desktop = pyatspi.Registry.getDesktop(0)
+  for app in desktop:
+    if not app: continue
+    for win in app:
+      try:
+        if not win.getState().contains(pyatspi.STATE_ACTIVE): continue
+      except Exception:
+        continue
+      stack = [win]
+      while stack and idx < 80:
+        node = stack.pop()
+        try:
+          role = node.getRoleName()
+          if role == "password text": continue
+          comp = node.queryComponent()
+          ext = comp.getExtents(pyatspi.DESKTOP_COORDS)
+          title = node.name or ""
+          if ext.width > 1 and ext.height > 1 and (title or role in ("push button","text","menu item","page tab","check box","link")):
+            idx += 1
+            nid = f"atspi_{idx}"
+            if target_id and nid == target_id:
+              matched = node; break
+            if matched is None and target_title and title == target_title and (not target_role or role == target_role):
+              matched = node
+          for i in range(min(node.childCount, 40)):
+            stack.append(node[i])
+        except Exception:
+          pass
+except Exception:
+  pass
+if matched is None:
+  print("BG_FAIL"); sys.exit(0)
+try:
+  if matched.getRoleName() == "password text":
+    print("BG_FAIL"); sys.exit(0)
+  if kind == "type":
+    et = matched.queryEditableText()
+    if et and et.setTextContents(text):
+      print("BG_OK"); sys.exit(0)
+  else:
+    act = matched.queryAction()
+    if act and act.nActions > 0 and act.doAction(0):
+      print("BG_OK"); sys.exit(0)
+except Exception:
+  pass
+print("BG_FAIL")
+`;
+    try {
+      const { stdout } = await this.runner(this.caps.python3, ['-c', pyScript], {
+        timeoutMs: 4000,
+        input: JSON.stringify(params),
+      });
+      return stdout.includes('BG_OK');
+    } catch {
+      return false;
+    }
+  }
+
+  async openApp(appName: string): Promise<boolean> {
+    this.ensureNotAborted();
+    const trimmed = appName.trim();
+    if (
+      !trimmed ||
+      trimmed.length > 64 ||
+      trimmed.startsWith('-') ||
+      /[\/\\;&|`$<>]/.test(trimmed) ||
+      trimmed.includes('..') ||
+      trimmed.includes('://')
+    ) {
+      return false;
+    }
+    const normalized = trimmed.toLowerCase();
+    if (this.caps.gtkLaunch) {
+      try {
+        await this.runner(this.caps.gtkLaunch, [normalized], { timeoutMs: 4000 });
+        return true;
+      } catch {
+        // Fall through to PATH lookup
+      }
+    }
+    const bin = resolveBinaryPath(normalized);
+    if (!bin) return false;
+    try {
+      const child = spawn(bin, [], { detached: true, stdio: 'ignore' });
+      child.unref();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async pressHotkey(keys: string[]): Promise<void> {
+    this.ensureNotAborted();
+    if (!Array.isArray(keys) || keys.length === 0) return;
+    const mods: string[] = [];
+    let main = '';
+    const keyMap: Record<string, string> = {
+      tab: 'Tab',
+      enter: 'Return',
+      return: 'Return',
+      esc: 'Escape',
+      escape: 'Escape',
+      left: 'Left',
+      right: 'Right',
+      up: 'Up',
+      down: 'Down',
+      backspace: 'BackSpace',
+      delete: 'Delete',
+      space: 'space',
+      '[': 'bracketleft',
+      ']': 'bracketright',
+    };
+    for (const raw of keys) {
+      const k = raw.trim().toLowerCase();
+      if (!k) continue;
+      if (k === 'ctrl' || k === 'control' || k === 'cmd' || k === 'command') {
+        if (!mods.includes('ctrl')) mods.push('ctrl');
+      } else if (k === 'shift') {
+        if (!mods.includes('shift')) mods.push('shift');
+      } else if (k === 'alt' || k === 'option') {
+        if (!mods.includes('alt')) mods.push('alt');
+      } else if (keyMap[k]) {
+        main = keyMap[k];
+      } else if (/^f([1-9]|1[0-2])$/.test(k)) {
+        main = k.toUpperCase();
+      } else if (/^[a-z0-9]$/.test(k)) {
+        main = k;
+      } else {
+        throw new Error(`Unsupported Linux hotkey token: ${raw}`);
+      }
+    }
+    if (!main) {
+      throw new Error(`Hotkey sequence missing main key: ${keys.join('+')}`);
+    }
+
+    if (this.caps.sessionType === 'wayland' && this.caps.wtype) {
+      const args: string[] = [];
+      for (const m of mods) args.push('-M', m);
+      args.push('-k', main);
+      for (const m of [...mods].reverse()) args.push('-m', m);
+      await this.runner(this.caps.wtype, args);
+      return;
+    }
+    if (this.caps.xdotool) {
+      const combo = [...mods, main].join('+');
+      await this.runner(this.caps.xdotool, ['key', '--clearmodifiers', combo]);
+      return;
+    }
+    throw new Error('Linux hotkey requires xdotool (X11) or wtype (Wayland).');
   }
 
   async requestConfirm(intent: string, reason: string, timeoutSec = 30): Promise<boolean> {

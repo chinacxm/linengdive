@@ -1,22 +1,22 @@
 # linengdive 使用帮助手册
 
-**linengdive v0.5.1** 是一款**全面支持 macOS、Windows 10/11 与 Linux（X11 / Wayland）**的双脑混合桌面实时操控软件：对标 ChatGPT Skydive、Freefall 与 DeskDive，支持 **原生 Anthropic Claude API（Haiku 4.5 / Sonnet 4.6 / Opus 4.6）**、**Codex / Gemini / Antigravity / Claude 会员 CLI（`agy`/`claude` 支持 `stream-json` 常驻零冷启）**、原生 Confirm 物理确认卡、300ms Calm 点击前防手抖守卫、Observation Envelope 防错点围栏与全平台多槽位系统级凭据加密。
+**linengdive v0.6.0** 是一款**全面支持 macOS、Windows 10/11 与 Linux（X11 / Wayland）**的双脑混合桌面实时操控软件：对标 ChatGPT Skydive、Open-Skydive、Freefall 与 DeskDive，支持 **后台免抢鼠标操控（`background` 模式）**、**<1ms 零大模型极速指令快道（`instant.ts`）**、**`#1..#N` 元素编号表 + Set-of-Marks 确定性对齐**、**端侧零 Key 离线语音听写（macOS `SFSpeechRecognizer` / Windows `System.Speech`）**、**二次纯文本 AI 语义安审器（`SafetyDecider`）**、**`linengdive replay` 分阶段耗时瀑布回放**、**原生 Anthropic Claude API（Haiku 4.5 / Sonnet 4.6 / Opus 4.6）** 以及 **Codex / Gemini / Antigravity / Claude 会员 CLI（`agy`/`claude` 支持 `stream-json` 常驻零冷启）**。
 
 ---
 
 ## 1. 跨平台快速上手（macOS / Windows / Linux）
 
 ### 1.1 macOS（Apple Silicon / macOS 14+）
-1. 下载并挂载 `linengdive-0.5.1-arm64.dmg`，将 `linengdive.app` 拖入「应用程序」双击启动（首次自动弹出 4 步引导向导，并拉起本地后台 `http://127.0.0.1:38420`）。
-2. 在「系统设置 → 隐私与安全性」勾选 **辅助功能**、**屏幕录制**（以及按需勾选 **麦克风**），勾选后重启一次生效。
+1. 下载并挂载 `linengdive-0.6.0-arm64.dmg`，将 `linengdive.app` 拖入「应用程序」双击启动（首次自动弹出 4 步引导向导，并拉起本地后台 `http://127.0.0.1:38420`）。
+2. 在「系统设置 → 隐私与安全性」勾选 **辅助功能**、**屏幕录制**（以及按需勾选 **麦克风 / 语音识别**），勾选后重启一次生效。
 
 ### 1.2 Windows 10 / 11（零第三方依赖 · 常驻热进程加速）
-1. 安装 Node.js 22.6+（https://nodejs.org/），解压 `linengdive-0.5.1-win-x64.zip`。
+1. 安装 Node.js 22.6+（https://nodejs.org/），解压 `linengdive-0.6.0-win-x64.zip`。
 2. 双击 **`linengdive.bat`**（或在终端执行 `.\start-linengdive.ps1` / `npm start`），自动启动 Windows 原生适配器（常驻 PowerShell STA Worker + .NET **UI Automation** + Win32 `User32`）并打开本地后台 `http://127.0.0.1:38420`。
 3. 各提供方 API Key 自动按独立槽位使用 **Windows DPAPI (`ProtectedData`)** 绑定当前 Windows 用户加密落盘。
 
 ### 1.3 Linux（Ubuntu / Debian / Fedora / Arch，支持 X11 与 Wayland）
-1. 安装 Node.js 22.6+，解压 `linengdive-0.5.1-linux-x64.tar.gz`。
+1. 安装 Node.js 22.6+，解压 `linengdive-0.6.0-linux-x64.tar.gz`。
 2. 首次运行 **`./install-linux-deps.sh`** 安装推荐系统工具（X11：`xdotool x11-utils scrot zenity libnotify-bin libsecret-tools python3-pyatspi`；Wayland 可用 `ydotool wtype grim`）。
 3. 运行 **`./linengdive.sh`**（或 `npm start`）启动并自动打开 `http://127.0.0.1:38420`；密钥优先存入 **Linux Secret Service (`secret-tool`)**。
 
@@ -29,15 +29,16 @@
 
 ---
 
-## 2. 四种核心工作模式
+## 2. 五种核心工作模式
 
 在顶部悬浮胶囊（按 `Control + Space` 唤起/隐藏）或后台配置页中切换：
 
-| 模式 | 作用 | 是否触发真实点击 |
+| 模式 | 作用 | 是否移动物理鼠标 |
 | :--- | :--- | :--- |
 | **演练 (`dry-run`)** | 默认模式。完整规划并在屏幕上画黄色高亮框预览拟点击位置。 | **否（零风险）** |
 | **指导 (`guide`)** | 透明点击穿透画布上画框、步骤编号与提示气泡，手把手教你操作陌生软件。 | **否（纯教学）** |
-| **执行 (`act`)** | L1 无障碍语义树优先，界面未变化时自动升级 L2 视觉自愈；高危操作强制人工确认。 | **是** |
+| **后台 (`background`)** | **v0.6.0 新增**：直接通过 OS 无障碍接口（macOS `AXPress` / Windows UIA `InvokePattern` / Linux AT-SPI `doAction`）触发目标控件，**全程不抢夺、不移动物理鼠标**（无 AX 模式时 Fail-Closed 拦截）。 | **否（免抢鼠标）** |
+| **执行 (`act`)** | L1 `#1..#N` 无障碍编号表优先，界面未变化时自动升级 L2 视觉自愈；高危操作强制人工确认。 | **是** |
 | **AGY (`antigravity`)** | 遇到代码编辑、终端命令、多文件批处理直接唤醒 Antigravity 主智能体原生执行。 | 由 Antigravity 接管 |
 
 ---
@@ -62,10 +63,10 @@
 
 ---
 
-## 3.5 Live 实时语音控制（macOS）
+## 3.5 双模态语音：端侧离线听写 & Live 全双工语音
 
-- 点击悬浮胶囊顶部的 **麦克风图标** 即可一键开启/关闭实时语音（需配置 `GEMINI_API_KEY`）。
-- 底层采用 **16kHz PCM + 本地能量 VAD 采音**（静默不推流、不空转烧费）与 **24kHz PCM 扬声器实时播报**；随时开口打断或触发急停可瞬间清空播报队列。
+- **端侧零 Key 离线语音听写（v0.6.0 新增，macOS + Windows）**：点击悬浮胶囊的 **声波图标** 或后台顶部的 **「离线听写」** 按钮，直接调用系统端侧语音引擎（macOS `SFSpeechRecognizer` 离线模式 / Windows `.NET System.Speech`），**0 MB 额外模型下载、无需任何云端 API Key、音频不出本机**。
+- **Live 全双工语音（macOS）**：点击悬浮胶囊顶部的 **麦克风图标** 开启实时双向语音对话（需配置 `GEMINI_API_KEY`），底层采用 **16kHz PCM + 本地能量 VAD 采音** 与 **24kHz PCM 扬声器实时播报**，支持随时开口打断。
 
 ---
 
@@ -85,8 +86,9 @@
 
 - **Per-App Notes（单应用专属记忆）**：在后台「4. Per-App Notes」中为特定应用（如 `Mail`、`Safari`、`Figma`）添加专属规则。仅当该应用处于前台时生效，永不绕过安全确认。
 - **录制与复用 Skill**：通过 MCP 工具 `desktop_list_skills` / `desktop_replay_skill` 或后台「已编译 Skill」一键回放常见桌面流程。
-- **一键体检与多宿主接入（CLI）**：
+- **一键体检、轨迹瀑布回放与多宿主接入（CLI）**：
   - 环境体检：`npm run doctor` 或 `npm run doctor -- --json`（检查 Node、Native 二进制、Socket `0700`、各 CLI 的 `stream-json`/ACP 能力、已接入宿主）。
+  - **分阶段耗时瀑布回放（v0.6.0 新增）**：`npm run replay` 或 `node scripts/cli.mjs replay --limit 20`（展示每一步 `Obs / Plan / Safe / Act / Total` 耗时与 p50/p95 统计）。
   - 一键接入/断开 MCP 宿主（不覆盖已有配置）：
     ```bash
     node scripts/cli.mjs connect antigravity   # 或 claude-code / codex / cursor（支持 --dry-run 预览）

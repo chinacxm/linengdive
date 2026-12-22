@@ -103,13 +103,14 @@
         </ol>
       </div>
       <div class="card">
-        <h2>2. 四种核心模式</h2>
+        <h2>2. 五种核心模式（含 v0.6.0 后台免抢鼠标模式）</h2>
         <table>
-          <thead><tr><th>模式</th><th>用途说明</th><th>真实点击</th></tr></thead>
+          <thead><tr><th>模式</th><th>用途说明</th><th>移动物理鼠标</th></tr></thead>
           <tbody>
             <tr><td><code>演练 (dry-run)</code></td><td>默认模式。完整规划并在屏幕上高亮预演拟点击位置，零风险熟悉流程。</td><td>否</td></tr>
             <tr><td><code>指导 (guide)</code></td><td>透明点击穿透画布画框与编号气泡，实时教你点哪里。</td><td>否</td></tr>
-            <tr><td><code>执行 (act)</code></td><td>AX 语义树优先 + L2 视觉自愈；删除/发送/支付/密码自动拦截确认。</td><td>是</td></tr>
+            <tr><td><code>后台 (background)</code></td><td>直接通过 OS 无障碍动作（<code>AXPress</code> / UIA <code>InvokePattern</code> / AT-SPI <code>doAction</code>）触发目标控件，不抢夺鼠标。</td><td>否（免抢鼠标）</td></tr>
+            <tr><td><code>执行 (act)</code></td><td><code>#1..#N</code> 无障碍编号表优先 + L2 视觉自愈；删除/发送/支付/密码自动拦截确认。</td><td>是</td></tr>
             <tr><td><code>AGY (antigravity)</code></td><td>代码、终端、多文件任务直接转交 Antigravity 原生智能体执行。</td><td>转交主脑</td></tr>
           </tbody>
         </table>
@@ -144,13 +145,14 @@
         </ol>
       </div>
       <div class="card">
-        <h2>2. Four Execution Modes</h2>
+        <h2>2. Five Execution Modes (Including Zero-Cursor-Takeover Background Mode)</h2>
         <table>
-          <thead><tr><th>Mode</th><th>Description</th><th>Real Clicks</th></tr></thead>
+          <thead><tr><th>Mode</th><th>Description</th><th>Moves Mouse</th></tr></thead>
           <tbody>
             <tr><td><code>dry-run</code></td><td>Default. Plans and highlights targets on screen without clicking anything.</td><td>No</td></tr>
             <tr><td><code>guide</code></td><td>Draws click-through highlights and numbered badges to coach you live.</td><td>No</td></tr>
-            <tr><td><code>act</code></td><td>AX semantic tree first + L2 visual self-healing; gates delete/send/pay/password actions.</td><td>Yes</td></tr>
+            <tr><td><code>background</code></td><td>Invokes controls directly via OS accessibility APIs (<code>AXPress</code> / UIA / AT-SPI) without moving your cursor.</td><td>No</td></tr>
+            <tr><td><code>act</code></td><td><code>#1..#N</code> AX index grounding + L2 visual self-healing; gates delete/send/pay/password actions.</td><td>Yes</td></tr>
             <tr><td><code>antigravity</code></td><td>Hands off coding, shell, and multi-file engineering work straight to Antigravity.</td><td>Agent handoff</td></tr>
           </tbody>
         </table>

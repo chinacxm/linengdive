@@ -12,7 +12,7 @@ import type {
 } from './types.ts';
 import { GeminiClient, type ModelPlanResult } from './gemini-client.ts';
 import { PersistentCLISession } from './persistent-cli.ts';
-import { flattenAXNodes } from './router.ts';
+import { buildElementTable, flattenAXNodes, formatElementTableForPrompt } from './router.ts';
 
 export const DEFAULT_CLAUDE_L1_MODEL = 'claude-haiku-4-5';
 export const DEFAULT_CLAUDE_L2_MODEL = 'claude-sonnet-4-6';
@@ -330,26 +330,27 @@ export class UnifiedModelProvider {
     frame: CaptureFrame,
     appNotes: string[] = [],
     stepHistory: string[] = [],
+    nodes: AXNode[] = [],
   ): Promise<ModelPlanResult> {
     if (this.config.provider === 'demo') {
-      return this.planDemo(goal, [], 'L2_VISUAL_CU');
+      return this.planDemo(goal, nodes, 'L2_VISUAL_CU');
     }
     const goalWithHistory = stepHistory.length
       ? `${goal}\n[Already completed steps: ${stepHistory.join(' -> ')}. If the overall goal is now satisfied, return {"type":"done","intent":"Goal complete","confidence":0.95}.]`
       : goal;
     if (isSubscriptionProvider(this.config.provider)) {
-      return this.planVisualViaSubscriptionCLI(goalWithHistory, appName, frame, appNotes);
+      return this.planVisualViaSubscriptionCLI(goalWithHistory, appName, frame, appNotes, nodes);
     }
     if (this.config.provider === 'anthropic') {
-      return this.callAnthropicVisual(goalWithHistory, appName, frame, appNotes);
+      return this.callAnthropicVisual(goalWithHistory, appName, frame, appNotes, nodes);
     }
     if (this.config.provider === 'openai_compat') {
-      return this.callOpenAICompatVisual(goalWithHistory, appName, frame, appNotes);
+      return this.callOpenAICompatVisual(goalWithHistory, appName, frame, appNotes, nodes);
     }
     const enrichedGoal = appNotes.length
       ? `${goalWithHistory}\n[Per-app notes for ${appName}: ${appNotes.join(' | ')}]`
       : goalWithHistory;
-    return this.gemini.planFromScreenshot(enrichedGoal, appName, frame);
+    return this.gemini.planFromScreenshot(enrichedGoal, appName, frame, nodes);
   }
 
   private async callAnthropicAX(
@@ -359,20 +360,14 @@ export class UnifiedModelProvider {
     appNotes: string[],
   ): Promise<ModelPlanResult> {
     const model = resolveClaudeModel(this.config.l1Model, DEFAULT_CLAUDE_L1_MODEL);
-    const compact = flattenAXNodes(nodes, 100).map((n) => ({
-      id: n.id,
-      role: n.role,
-      title: n.title,
-      cx: Math.round(n.frame.x + n.frame.width / 2),
-      cy: Math.round(n.frame.y + n.frame.height / 2),
-    }));
+    const table = buildElementTable(nodes, 90);
     const prompt = [
       `Active app: ${appName}.`,
       appNotes.length ? `Per-app notes: ${appNotes.join(' | ')}` : '',
       `Goal: ${goal}`,
-      `Return ONLY a single raw JSON object (no markdown fences):`,
-      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetNodeId":"ax_x","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.85}`,
-      `Nodes: ${JSON.stringify(compact)}`,
+      `Return ONLY a single raw JSON object (no markdown fences), preferring targetIndex (#1..#N):`,
+      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetIndex":1,"targetNodeId":"ax_x","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.85}`,
+      `Elements:\n${formatElementTableForPrompt(table)}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -385,14 +380,17 @@ export class UnifiedModelProvider {
     appName: string,
     frame: CaptureFrame,
     appNotes: string[],
+    nodes: AXNode[] = [],
   ): Promise<ModelPlanResult> {
     const model = resolveClaudeModel(this.config.l2Model, DEFAULT_CLAUDE_L2_MODEL);
+    const table = buildElementTable(nodes, 40);
     const text = [
       `Active app: ${appName}. Screenshot resolution: ${frame.width}x${frame.height}.`,
       appNotes.length ? `Per-app notes: ${appNotes.join(' | ')}` : '',
       `Goal: ${goal}`,
+      table.length ? `Known UI marks (#N):\n${formatElementTableForPrompt(table)}` : '',
       `Return ONLY a single raw JSON object (no markdown fences):`,
-      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.85}`,
+      `{"type":"click|double_click|right_click|type|scroll|annotate|done","targetIndex":1,"targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.85}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -458,6 +456,7 @@ export class UnifiedModelProvider {
         x: parsed.x,
         y: parsed.y,
         text: parsed.text,
+        targetIndex: typeof parsed.targetIndex === 'number' ? parsed.targetIndex : undefined,
         targetNodeId: parsed.targetNodeId,
         targetLabel: parsed.targetLabel,
         intent: parsed.intent ?? `Planned by Anthropic Claude (${model})`,
@@ -475,20 +474,14 @@ export class UnifiedModelProvider {
     nodes: AXNode[],
     appNotes: string[],
   ): Promise<ModelPlanResult> {
-    const compact = flattenAXNodes(nodes, 90).map((n) => ({
-      id: n.id,
-      role: n.role,
-      title: n.title,
-      cx: Math.round(n.frame.x + n.frame.width / 2),
-      cy: Math.round(n.frame.y + n.frame.height / 2),
-    }));
+    const table = buildElementTable(nodes, 80);
     const prompt = [
       `You are linengdive desktop grounding planner. Do NOT run any tools; output ONLY a single raw JSON object.`,
       `Active app: ${appName}.`,
       appNotes.length ? `Per-app notes: ${appNotes.join(' | ')}` : '',
       `Goal: ${goal}`,
-      `Schema: {"type":"click|double_click|right_click|type|scroll|annotate|done","targetNodeId":"ax_x","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.85}`,
-      `Nodes: ${JSON.stringify(compact)}`,
+      `Schema: {"type":"click|double_click|right_click|type|scroll|annotate|done","targetIndex":1,"targetNodeId":"ax_x","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.85}`,
+      `Elements:\n${formatElementTableForPrompt(table)}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -502,6 +495,7 @@ export class UnifiedModelProvider {
         x: parsed.x,
         y: parsed.y,
         text: parsed.text,
+        targetIndex: typeof parsed.targetIndex === 'number' ? parsed.targetIndex : undefined,
         targetNodeId: parsed.targetNodeId,
         targetLabel: parsed.targetLabel,
         intent: parsed.intent ?? `Planned via ${this.config.provider}`,
@@ -517,15 +511,18 @@ export class UnifiedModelProvider {
     appName: string,
     frame: CaptureFrame,
     appNotes: string[],
+    nodes: AXNode[] = [],
   ): Promise<ModelPlanResult> {
     const tmpImg = path.join(os.tmpdir(), `linengdive-frame-${Date.now()}.jpg`);
     fs.writeFileSync(tmpImg, Buffer.from(frame.jpegBase64, 'base64'));
     try {
+      const table = buildElementTable(nodes, 35);
       const prompt = [
         `Inspect the screenshot at ${tmpImg} (${frame.width}x${frame.height}) for active app "${appName}".`,
         appNotes.length ? `Per-app notes: ${appNotes.join(' | ')}` : '',
         `Goal: ${goal}`,
-        `Output ONLY raw JSON: {"type":"click|double_click|right_click|type|scroll|annotate|done","targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.8}`,
+        table.length ? `Known UI marks (#N):\n${formatElementTableForPrompt(table)}` : '',
+        `Output ONLY raw JSON: {"type":"click|double_click|right_click|type|scroll|annotate|done","targetIndex":1,"targetLabel":"...","x":0,"y":0,"text":"...","intent":"short explanation","confidence":0.8}`,
       ]
         .filter(Boolean)
         .join('\n');
@@ -539,6 +536,7 @@ export class UnifiedModelProvider {
           x: parsed.x,
           y: parsed.y,
           text: parsed.text,
+          targetIndex: typeof parsed.targetIndex === 'number' ? parsed.targetIndex : undefined,
           targetLabel: parsed.targetLabel,
           intent: parsed.intent ?? `Visual planned via ${this.config.provider}`,
           confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.75,
@@ -698,19 +696,13 @@ export class UnifiedModelProvider {
     appNotes: string[],
   ): Promise<ModelPlanResult> {
     const baseUrl = (this.config.apiBaseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
-    const compact = flattenAXNodes(nodes, 100).map((n) => ({
-      id: n.id,
-      role: n.role,
-      title: n.title,
-      cx: Math.round(n.frame.x + n.frame.width / 2),
-      cy: Math.round(n.frame.y + n.frame.height / 2),
-    }));
+    const table = buildElementTable(nodes, 90);
     const prompt = [
       `Active app: ${appName}.`,
       appNotes.length ? `Per-app notes: ${appNotes.join(' | ')}` : '',
       `Goal: ${goal}`,
-      `Return JSON only: {"type":"click|double_click|right_click|type|scroll|annotate|done","targetNodeId":"ax_x","targetLabel":"...","x":0,"y":0,"text":"...","intent":"...","confidence":0.8}`,
-      `Nodes: ${JSON.stringify(compact)}`,
+      `Return JSON only: {"type":"click|double_click|right_click|type|scroll|annotate|done","targetIndex":1,"targetNodeId":"ax_x","targetLabel":"...","x":0,"y":0,"text":"...","intent":"...","confidence":0.8}`,
+      `Elements:\n${formatElementTableForPrompt(table)}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -723,13 +715,16 @@ export class UnifiedModelProvider {
     appName: string,
     frame: CaptureFrame,
     appNotes: string[],
+    nodes: AXNode[] = [],
   ): Promise<ModelPlanResult> {
     const baseUrl = (this.config.apiBaseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
+    const table = buildElementTable(nodes, 40);
     const text = [
       `Active app: ${appName}. Screen: ${frame.width}x${frame.height}.`,
       appNotes.length ? `Per-app notes: ${appNotes.join(' | ')}` : '',
       `Goal: ${goal}`,
-      `Return JSON only: {"type":"click|double_click|right_click|type|scroll|annotate|done","targetLabel":"...","x":0,"y":0,"text":"...","intent":"...","confidence":0.8}`,
+      table.length ? `Known UI marks (#N):\n${formatElementTableForPrompt(table)}` : '',
+      `Return JSON only: {"type":"click|double_click|right_click|type|scroll|annotate|done","targetIndex":1,"targetLabel":"...","x":0,"y":0,"text":"...","intent":"...","confidence":0.8}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -788,6 +783,7 @@ export class UnifiedModelProvider {
         x: parsed.x,
         y: parsed.y,
         text: parsed.text,
+        targetIndex: typeof parsed.targetIndex === 'number' ? parsed.targetIndex : undefined,
         targetNodeId: parsed.targetNodeId,
         targetLabel: parsed.targetLabel,
         intent: parsed.intent ?? 'Planned by OpenAI-compat provider',

@@ -49,6 +49,7 @@ export type ActionType =
   | 'type'
   | 'scroll'
   | 'hotkey'
+  | 'open_app'
   | 'annotate'
   | 'shell_hint'
   | 'done';
@@ -62,6 +63,8 @@ export interface DesktopAction {
   deltaX?: number;
   deltaY?: number;
   keys?: string[];
+  appName?: string;
+  targetIndex?: number;
   targetNodeId?: string;
   targetLabel?: string;
   rect?: Rect;
@@ -90,6 +93,15 @@ export interface CostSummary {
   byTier: Record<GroundingTier, { calls: number; inputTokens: number; outputTokens: number; estimatedUsd: number }>;
 }
 
+export interface StepPhaseTimings {
+  observeMs: number;
+  planMs: number;
+  safetyMs: number;
+  actMs: number;
+}
+
+export type ExecutionMode = 'act' | 'background' | 'guide' | 'dry-run';
+
 export interface TraceEntry {
   id: string;
   sessionId: string;
@@ -97,10 +109,12 @@ export interface TraceEntry {
   appName: string;
   bundleId: string;
   windowTitle: string;
+  mode?: ExecutionMode;
   tier: GroundingTier;
   action: DesktopAction;
   safety: SafetyDecision;
   durationMs: number;
+  timings?: StepPhaseTimings;
   outcome: 'ok' | 'blocked' | 'aborted' | 'error';
   error?: string;
 }
@@ -166,6 +180,8 @@ export interface PermissionStatus {
 
 export type AppLanguage = 'zh' | 'en';
 
+export type SafetyDeciderMode = 'off' | 'ollama' | 'provider';
+
 export interface LinengDiveConfig {
   socketPath: string;
   dataDir: string;
@@ -181,6 +197,9 @@ export interface LinengDiveConfig {
   liveModel: string;
   dailyBudgetUsd: number;
   privacyMode: 'hybrid' | 'ax_only';
+  safetyDecider?: SafetyDeciderMode;
+  safetyDeciderBaseUrl?: string;
+  safetyDeciderModel?: string;
   appNotesEnabled: boolean;
   appBlacklist: string[];
   highRiskConfirm: boolean;
@@ -196,6 +215,21 @@ export interface ObservationEnvelope {
   capturedAt: number;
 }
 
+export interface BackgroundActionParams {
+  nodeId?: string;
+  role?: string;
+  title?: string;
+  actionKind: 'click' | 'type';
+  text?: string;
+}
+
+export interface LocalSpeechResult {
+  ok: boolean;
+  transcript: string;
+  onDevice?: boolean;
+  detail?: string;
+}
+
 export interface NativeAdapter {
   ping(): Promise<boolean>;
   getPermissions?(): Promise<PermissionStatus>;
@@ -203,6 +237,10 @@ export interface NativeAdapter {
   captureFrame(opts?: { maxDimension?: number; activeWindowOnly?: boolean }): Promise<CaptureFrame>;
   setBlacklist(bundleIds: string[]): Promise<void>;
   click(x: number, y: number, button?: 'left' | 'right', clickCount?: number, calmMs?: number): Promise<void>;
+  performBackgroundAction?(params: BackgroundActionParams): Promise<boolean>;
+  openApp?(appName: string): Promise<boolean>;
+  pressHotkey?(keys: string[]): Promise<void>;
+  listenOnce?(opts?: { timeoutSec?: number; language?: AppLanguage }): Promise<LocalSpeechResult>;
   requestConfirm?(intent: string, reason: string, timeoutSec?: number): Promise<boolean>;
   typeText(text: string): Promise<void>;
   scroll(deltaY: number, deltaX?: number): Promise<void>;

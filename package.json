@@ -1,6 +1,6 @@
 {
   "name": "linengdive",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "license": "MIT",
   "description": "Cross-platform (macOS / Windows / Linux) dual-brain real-time desktop control, screen guidance, Claude/Gemini/Codex/AGY model support, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
@@ -22,6 +22,7 @@
     "bench": "node --experimental-strip-types scripts/benchmark.mjs",
     "daemon": "node --experimental-strip-types brain/src/daemon.ts",
     "doctor": "node scripts/cli.mjs doctor",
+    "replay": "node scripts/cli.mjs replay",
     "connect": "node scripts/cli.mjs connect",
     "disconnect": "node scripts/cli.mjs disconnect",
     "test:brain": "node scripts/run-brain-tests.mjs",
