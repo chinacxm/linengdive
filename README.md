@@ -15,7 +15,22 @@ linengdive separates its architecture into a **Native OS Companion Layer** and a
 
 linengdive is **provider-agnostic**, supporting the **native Anthropic Claude Messages API**, **Google Gemini API**, **OpenAI-compatible endpoints (including local Ollama)**, and zero-extra-API-key **warm streaming subscription CLIs** (`claude`, `agy`, `gemini`, `codex`).
 
-> **What's New in `v0.6.0`**: Zero-pointer-takeover **`background` mode** (`AXPress` / UIA `InvokePattern` / AT-SPI2 `doAction`) · **`<1ms` Zero-LLM Instant Fast-Path** (`instant.ts`) · **`#1..#N` Element Table + Set-of-Marks index snapping** · **Zero-key on-device offline speech dictation** (macOS `SFSpeechRecognizer` & Windows `System.Speech`) · Pluggable secondary zero-pixel AI **`SafetyDecider`** (`off | ollama | provider`) · Per-phase latency waterfall **`linengdive replay` CLI**.
+> **What's New in `v0.6.0`**: Zero-pointer-takeover **`background` mode** (`AXPress` / UIA `InvokePattern` / AT-SPI2 `doAction`) · **`<1ms` Zero-LLM Instant Fast-Path** (`instant.ts`) · **`#1..#N` Element Table + Set-of-Marks index snapping** · **Zero-key on-device offline speech dictation** (macOS `SFSpeechRecognizer` & Windows `System.Speech`) · Pluggable secondary zero-pixel AI **`SafetyDecider`** (`off | ollama | provider`) · Per-phase latency waterfall **`linengdive replay` CLI** · **Obsidian Telemetry Dark/Light UI Redesign**.
+
+<p align="center">
+  <img src="./docs/assets/admin-console.png" alt="linengdive v0.6.0 Obsidian Telemetry Admin Console" width="100%" />
+</p>
+
+<p align="center">
+  <sub><em>linengdive v0.6.0 Local Bilingual Admin Console — 2×2 Bento grid featuring Subscription CLIs, 5-Mode Sandbox &amp; &lt;1ms Instant Path, Safety Gates &amp; Blacklist, and Phase Waterfall Telemetry (Dark / Light toggle included).</em></sub>
+</p>
+
+## Interface preview
+
+| Runtime Surfaces (Floating HUD · Confirm Card · IDE MCP Pane) | Interactive Help Manual &amp; 4-Step Onboarding (`/help`) |
+| :---: | :---: |
+| <img src="./docs/assets/runtime-surfaces.png" alt="linengdive Floating HUD, Physical Confirm Card, and IDE Side-Pane MCP Dashboard" width="100%" /> | <img src="./docs/assets/help-onboarding.png" alt="linengdive Interactive Help Manual and 4-Step Onboarding" width="100%" /> |
+| *`Control + Space` Floating Capsule HUD, native Physical `Confirm` card with `AI SafetyDecider`, and Antigravity IDE side-pane MCP Dashboard.* | *Bilingual 4-step cross-platform quickstart, 5-mode visual comparison, `<1ms` Instant Command cheat sheet, and CLI diagnostics.* |
 
 ```mermaid
 flowchart LR

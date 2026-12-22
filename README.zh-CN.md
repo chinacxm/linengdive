@@ -15,7 +15,22 @@ linengdive 采用**原生 OS 伴生层 + 本地 TypeScript 快脑编排层**分�
 
 linengdive 保持**模型提供方中立（Provider-Agnostic）**，同时支持 **原生 Anthropic Claude API**、**Google Gemini API**、**OpenAI 兼容接口（含本地 Ollama）**，以及免额外 API 费用的 **Claude / Codex / Gemini / Antigravity 会员 CLI 常驻流式直连**。
 
-> **`v0.6.0` 核心升级**：新增 **`background` 后台免抢鼠标操控模式**（`AXPress` / UIA `InvokePattern` / AT-SPI2 `doAction`）· **`<1ms` 零大模型极速指令快道**（`instant.ts`）· **`#1..#N` 元素编号表 + Set-of-Marks 确定性坐标吸附** · **端侧零 Key 离线语音听写**（macOS `SFSpeechRecognizer` & Windows `System.Speech`）· 可插拔二次纯文本 AI 语义安审器 **`SafetyDecider`**（`off | ollama | provider`）· 分阶段耗时瀑布回放 **`linengdive replay` CLI**。
+> **`v0.6.0` 核心升级**：新增 **`background` 后台免抢鼠标操控模式**（`AXPress` / UIA `InvokePattern` / AT-SPI2 `doAction`）· **`<1ms` 零大模型极速指令快道**（`instant.ts`）· **`#1..#N` 元素编号表 + Set-of-Marks 确定性坐标吸附** · **端侧零 Key 离线语音听写**（macOS `SFSpeechRecognizer` & Windows `System.Speech`）· 可插拔二次纯文本 AI 语义安审器 **`SafetyDecider`**（`off | ollama | provider`）· 分阶段耗时瀑布回放 **`linengdive replay` CLI** · **Obsidian Telemetry 暗/亮双主题 UI 全新重构**。
+
+<p align="center">
+  <img src="./docs/assets/admin-console.png" alt="linengdive v0.6.0 Obsidian Telemetry 本地后台配置中心" width="100%" />
+</p>
+
+<p align="center">
+  <sub><em>linengdive v0.6.0 本地双语后台配置中心（2×2 Bento 网格：会员订阅矩阵、五模式沙盒与 &lt;1ms 极速快道、安全门禁与黑名单、分阶段耗时瀑布；内置暗色 / 亮色一键切换）。</em></sub>
+</p>
+
+## 界面预览 (Interface preview)
+
+| 运行时界面（悬浮 HUD · 物理 Confirm 卡 · IDE 侧边栏 MCP） | 交互式帮助手册与 4 步引导（`/help`） |
+| :---: | :---: |
+| <img src="./docs/assets/runtime-surfaces.png" alt="linengdive 悬浮胶囊 HUD、原生物理 Confirm 确认卡与 IDE 侧边栏 MCP Dashboard" width="100%" /> | <img src="./docs/assets/help-onboarding.png" alt="linengdive 交互式帮助手册与 4 步快速引导" width="100%" /> |
+| *`Control + Space` 悬浮胶囊 HUD、带 `AI SafetyDecider` 的原生物理 `Confirm` 确认卡，以及 Antigravity IDE 侧边栏 MCP 面板。* | *中英文 4 步跨平台引导、五种模式对比、`<1ms` 极速口令速查表与 CLI 诊断命令。* |
 
 ```mermaid
 flowchart LR
