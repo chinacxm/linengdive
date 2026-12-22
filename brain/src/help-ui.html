@@ -1,194 +1,424 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>linengdive 使用帮助手册 / Help Manual</title>
+  <title>linengdive 使用帮助手册 / Help Manual · v0.6.0</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ld-theme');
+        if (saved === 'light' || saved === 'dark') {
+          document.documentElement.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --fg: #0f172a;
-      --muted: #475569;
-      --border: #cbd5e1;
-      --accent: #1d4ed8;
+    :root,
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b0f19;
+      --surface: #111827;
+      --surface-2: #0f1624;
+      --surface-hover: #1f2937;
+      --fg: #f8fafc;
+      --fg-sec: #cbd5e1;
+      --border: #1f2937;
+      --border-strong: #334155;
+      --accent: #60a5fa;
+      --accent-btn: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --accent-border: rgba(96, 165, 250, 0.4);
+      --ok: #34d399;
+      --ok-soft: rgba(16, 185, 129, 0.14);
+      --ok-border: rgba(52, 211, 153, 0.35);
+      --warn: #fbbf24;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --violet: #c4b5fd;
+      --cyan: #22d3ee;
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0f172a;
-        --card: #1e293b;
-        --fg: #f8fafc;
-        --muted: #cbd5e1;
-        --border: #334155;
-        --accent: #60a5fa;
-      }
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --surface-hover: #f1f5f9;
+      --fg: #0f172a;
+      --fg-sec: #334155;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --accent: #1d4ed8;
+      --accent-btn: #1d4ed8;
+      --accent-soft: rgba(29, 78, 216, 0.08);
+      --accent-border: rgba(29, 78, 216, 0.35);
+      --ok: #047857;
+      --ok-soft: rgba(16, 185, 129, 0.12);
+      --ok-border: rgba(5, 150, 105, 0.3);
+      --warn: #92400e;
+      --warn-soft: rgba(245, 158, 11, 0.12);
+      --violet: #6d28d9;
+      --cyan: #0e7490;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 24px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 20px 24px 36px;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", sans-serif;
       background: var(--bg);
       color: var(--fg);
-      font-size: 14px;
-      line-height: 1.65;
+      font-size: 13.5px;
+      line-height: 1.6;
     }
-    .wrap { max-width: 860px; margin: 0 auto; }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    .mono { font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace; }
     header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 18px;
+      gap: 12px;
       flex-wrap: wrap;
-      gap: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
     }
-    h1 { margin: 0; font-size: 22px; }
-    .actions { display: flex; gap: 8px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      display: grid;
+      place-items: center;
+    }
+    h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     a.btn, button.btn {
       text-decoration: none;
       padding: 6px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--accent);
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--fg);
       font-weight: 600;
-      font-size: 13px;
+      font-size: 12px;
       cursor: pointer;
     }
+    a.btn.primary {
+      background: var(--accent-btn);
+      border-color: var(--accent-btn);
+      color: #fff;
+    }
     .card {
-      background: var(--card);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px 20px;
+      border-radius: 10px;
+      padding: 16px;
       margin-bottom: 14px;
     }
-    h2 { margin: 0 0 10px; font-size: 16px; }
-    ul, ol { margin: 0; padding-left: 20px; }
-    li { margin-bottom: 6px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    h2 { margin: 0 0 12px; font-size: 16px; font-weight: 700; }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .modes-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 960px) {
+      .steps-grid, .modes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .two-col { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .steps-grid, .modes-grid { grid-template-columns: 1fr; }
+    }
+    .mini-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+    .mini-card h3 { margin: 0 0 4px; font-size: 13px; }
+    .mini-card p { margin: 0; font-size: 12px; color: var(--fg-sec); }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td {
       text-align: left;
-      padding: 8px 10px;
+      padding: 7px 8px;
       border-bottom: 1px solid var(--border);
     }
-    th { color: var(--muted); font-weight: 600; }
+    th { color: var(--fg-sec); font-weight: 600; font-size: 11.5px; }
     code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
+      font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
       padding: 1px 5px;
       border-radius: 4px;
-      background: var(--bg);
-      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+    }
+    kbd {
+      font-family: ui-monospace, "JetBrains Mono", monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--fg);
+      font-weight: 600;
+    }
+    pre {
+      margin: 10px 0 0;
+      padding: 11px 12px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      font-size: 11.5px;
+      overflow-x: auto;
+      line-height: 1.55;
     }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <h1 id="page-title">linengdive 使用帮助手册</h1>
+      <div class="brand">
+        <div class="mark mono">LD</div>
+        <div>
+          <h1 id="page-title">linengdive v0.6.0 · 使用帮助手册</h1>
+        </div>
+      </div>
       <div class="actions">
+        <button id="theme-btn" class="btn">☀️ 亮色</button>
         <button id="lang-btn" class="btn">English</button>
-        <a id="back-link" class="btn" href="/">← 返回后台配置中心</a>
+        <a id="back-link" class="btn primary" href="/">← 返回后台配置中心</a>
       </div>
     </header>
 
+    <!-- ZH -->
     <div id="content-zh">
-      <div class="card">
-        <h2>1. 全平台三步快速上手（macOS / Windows / Linux）</h2>
-        <ol>
-          <li><strong>启动软件</strong>：macOS 双击 <code>linengdive.app</code>；Windows 解压后双击 <code>linengdive.bat</code>（或运行 <code>npm start</code>）；Linux 运行 <code>./install-linux-deps.sh</code> 后执行 <code>./linengdive.sh</code>，均会自动拉起本地后台 <code>http://127.0.0.1:38420</code>。</li>
-          <li><strong>系统权限与凭据加密</strong>：macOS 在系统设置勾选「辅助功能」与「屏幕录制」；Windows 原生使用 .NET <strong>UI Automation + DPAPI</strong> 免额外弹窗；Linux 支持 X11/Wayland（<code>xdotool</code>/<code>ydotool</code>/<code>AT-SPI2</code> + <code>secret-tool</code>）。</li>
-          <li><strong>选择会员或模型</strong>：在<a href="/">后台配置中心</a>直接选用 <strong>Claude Pro/Max 会员</strong>、<strong>ChatGPT/Codex 会员</strong>、<strong>Gemini 会员</strong>、<strong>Antigravity 会员</strong>（<code>agy</code> 与 <code>claude</code> 支持 <code>stream-json</code> 常驻零冷启），或配置 <strong>原生 Anthropic Claude API</strong>（<code>claude-haiku-4-5</code> / <code>claude-sonnet-4-6</code> / <code>opus-4-6</code>）与 Google Gemini API。</li>
-        </ol>
-      </div>
-      <div class="card">
-        <h2>2. 五种核心模式（含 v0.6.0 后台免抢鼠标模式）</h2>
-        <table>
-          <thead><tr><th>模式</th><th>用途说明</th><th>移动物理鼠标</th></tr></thead>
-          <tbody>
-            <tr><td><code>演练 (dry-run)</code></td><td>默认模式。完整规划并在屏幕上高亮预演拟点击位置，零风险熟悉流程。</td><td>否</td></tr>
-            <tr><td><code>指导 (guide)</code></td><td>透明点击穿透画布画框与编号气泡，实时教你点哪里。</td><td>否</td></tr>
-            <tr><td><code>后台 (background)</code></td><td>直接通过 OS 无障碍动作（<code>AXPress</code> / UIA <code>InvokePattern</code> / AT-SPI <code>doAction</code>）触发目标控件，不抢夺鼠标。</td><td>否（免抢鼠标）</td></tr>
-            <tr><td><code>执行 (act)</code></td><td><code>#1..#N</code> 无障碍编号表优先 + L2 视觉自愈；删除/发送/支付/密码自动拦截确认。</td><td>是</td></tr>
-            <tr><td><code>AGY (antigravity)</code></td><td>代码、终端、多文件任务直接转交 Antigravity 原生智能体执行。</td><td>转交主脑</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="card">
-        <h2>3. 快捷键、物理确认、急停与隐私安全</h2>
-        <ul>
-          <li><strong>全局唤起 / 隐藏悬浮胶囊</strong>：任意应用按 <code>Control + Space</code>（自动避让 MacBook 刘海 <code>safeAreaInsets</code>）。</li>
-          <li><strong>物理确认与防误点</strong>：高危操作弹出原生 <strong>Confirm 确认卡</strong>（仅接受真实物理点击）；每次点击前执行 <strong>300ms Calm 指针静止守卫</strong>；思考期间前台应用切换由 <strong>Envelope 坐标围栏</strong>自动中止。</li>
-          <li><strong>Live 实时语音</strong>：点击悬浮胶囊顶部 <strong>麦克风图标</strong> 一键开关（16kHz VAD 采音 / 24kHz 实时播报，支持随时打断）。</li>
-          <li><strong>瞬间急停（10ms 熔断）</strong>：物理晃动鼠标（&gt;15px）、连按两次 <code>Esc</code>，或点击悬浮窗红色 <strong>Stop</strong>（自动释放修饰键并中断语音播报）。</li>
-          <li><strong>安全与隐私防线</strong>：API Key 自动存入 <strong>macOS Keychain</strong>；Unix Socket 收紧为 <code>0700</code> + <code>flock</code> 单写者锁；抓屏自动剔除自身 HUD 与 1Password/钥匙串；Per-App Notes 自动拦截密钥/密码泄露；支持 <code>ax_only</code> 零像素出网。</li>
-          <li><strong>命令行体检与一键接入</strong>：运行 <code>npm run doctor -- --json</code> 诊断环境，或 <code>node scripts/cli.mjs connect &lt;antigravity|claude-code|codex|cursor&gt;</code> 一键写入 MCP 配置。</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h2>4. Claude 大模型接入指南</h2>
-        <ul>
-          <li><strong>原生 Anthropic Claude API</strong>：在后台选择 <code>Anthropic Claude API</code>，填入 <code>sk-ant-...</code>（自动写入 macOS Keychain，或配置环境变量 <code>ANTHROPIC_API_KEY</code>）。默认 L1 语义路由使用 <code>claude-haiku-4-5</code>、L2 视觉识图使用 <code>claude-sonnet-4-6</code>，支持任意 <code>claude-*</code> 模型与自定义代理 Base URL。</li>
-          <li><strong>Claude Pro / Max 会员 CLI</strong>：选择 <code>Claude (claude CLI)</code> 直接复用本机已登录的官方 <code>claude</code> CLI，内置 <code>stream-json</code> 常驻进程消除重复冷启动，并自动透传 <code>--model</code> 参数。</li>
-        </ul>
+      <section class="card">
+        <h2>🚀 四步跨平台快速引导</h2>
+        <div class="steps-grid">
+          <div class="mini-card">
+            <span class="badge mono">STEP 1</span>
+            <h3>跨平台启动</h3>
+            <p>macOS 双击 <code>linengdive.app</code>；Windows 双击 <code>linengdive.bat</code>；Linux 执行 <code>./linengdive.sh</code>，自动拉起 <code>127.0.0.1:38420</code>。</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge ok mono">STEP 2</span>
+            <h3>权限与加密金库</h3>
+            <p>macOS 勾选辅助功能/屏幕录制/语音识别；密钥分槽加密存于 <strong>Keychain / DPAPI / Secret Service</strong>。</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge mono">STEP 3</span>
+            <h3>免 Key 会员或 API</h3>
+            <p>直接选用已登录的 <strong>Claude / AGY / Gemini / Codex CLI</strong>（常驻 <code>stream-json</code> 零冷启），或填 Anthropic / Gemini API Key。</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge warn mono">STEP 4</span>
+            <h3>唤起 HUD 开跑</h3>
+            <p>任意界面按 <kbd>Control + Space</kbd> 唤起悬浮胶囊，或点击声波图标启用 <strong>端侧零 Key 离线听写</strong>。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>🎯 五种核心执行模式</h2>
+        <div class="modes-grid">
+          <div class="mini-card">
+            <span class="badge warn mono">dry-run</span>
+            <h3>演练（零风险）</h3>
+            <p>完整规划并高亮预览拟点击区域，不触发真实点击。</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge mono" style="color:var(--violet);">guide</span>
+            <h3>指导（纯教学）</h3>
+            <p>透明穿透层绘制高亮框与编号气泡，手把手教你点哪里。</p>
+          </div>
+          <div class="mini-card" style="border-color:var(--accent-border);">
+            <span class="badge ok mono">background · NEW</span>
+            <h3>后台免抢鼠标</h3>
+            <p>直接调用 <code>AXPress</code> / UIA <code>InvokePattern</code> / AT-SPI，不移动物理鼠标。</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge mono">act</span>
+            <h3>执行（受控）</h3>
+            <p><code>#1..#N</code> 编号对齐 + L2 视觉自愈 + 300ms Calm 防抖守卫。</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge ok mono">antigravity</span>
+            <h3>主脑转交</h3>
+            <p>代码编辑、终端与多文件任务直交宿主智能体执行（<code>L0_DIRECT</code>）。</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="two-col">
+        <section class="card" style="margin-bottom:0;">
+          <h2>⚡ &lt;1ms 零大模型极速口令速查表</h2>
+          <table>
+            <thead><tr><th>类别</th><th>中英文示例</th><th>原生动作</th></tr></thead>
+            <tbody>
+              <tr><td>视口滚动</td><td><code>向下滚动</code> / <code>scroll up</code></td><td class="mono">scroll(dy, dx)</td></tr>
+              <tr><td>标签页</td><td><code>下一个标签页</code> / <code>new tab</code></td><td class="mono">Ctrl+Tab / ⌘T</td></tr>
+              <tr><td>历史刷新</td><td><code>后退</code> / <code>前进</code> / <code>refresh</code></td><td class="mono">⌘[ / ⌘] / ⌘R</td></tr>
+              <tr><td>启动应用</td><td><code>打开 日历</code> / <code>open Safari</code></td><td class="mono">openApp(name)</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card" style="margin-bottom:0;">
+          <h2>🛡 快捷键、硬件急停与 CLI 诊断</h2>
+          <p style="margin:0 0 8px;color:var(--fg-sec);font-size:12.5px;">
+            <kbd>Control + Space</kbd> 唤起 HUD · <kbd>Esc × 2</kbd> 或晃动鼠标 &gt;15px 触发 10ms 硬件急停并释放按键。
+          </p>
+          <p style="margin:0 0 8px;color:var(--fg-sec);font-size:12.5px;">
+            高危操作弹出原生 <strong>Confirm 物理确认卡</strong>（拒绝合成点击），可选开启 <strong>AI SafetyDecider (Ollama)</strong> 纯文本二次安审。
+          </p>
+          <pre class="mono">npm run doctor -- --json          # 环境与 CLI 能力体检
+npm run replay -- --limit 20      # Obs/Plan/Safe/Act 耗时瀑布
+node scripts/cli.mjs connect antigravity</pre>
+        </section>
       </div>
     </div>
 
+    <!-- EN -->
     <div id="content-en" style="display:none;">
-      <div class="card">
-        <h2>1. Cross-Platform Quick Start (macOS / Windows / Linux)</h2>
-        <ol>
-          <li><strong>Launch</strong>: Double-click <code>linengdive.app</code> on macOS, <code>linengdive.bat</code> on Windows 10/11, or run <code>./linengdive.sh</code> (after <code>./install-linux-deps.sh</code>) on Linux — all open the local Admin Console at <code>http://127.0.0.1:38420</code>.</li>
-          <li><strong>Native Backends &amp; Encrypted Secrets</strong>: macOS uses Swift 6 + <strong>Keychain</strong>; Windows uses built-in PowerShell .NET <strong>UI Automation + DPAPI</strong> (zero extra installs); Linux supports X11/Wayland (<code>xdotool</code>/<code>ydotool</code>/<code>AT-SPI2</code> + <code>secret-tool</code>).</li>
-          <li><strong>Pick Model or Subscription CLI</strong>: In the <a href="/">Admin Console</a>, select <strong>Native Anthropic Claude API</strong> (<code>claude-haiku-4-5</code> / <code>claude-sonnet-4-6</code> / <code>opus-4-6</code>), <strong>Google Gemini API</strong>, or your logged-in <strong>Claude</strong> / <strong>Codex</strong> / <strong>Gemini</strong> / <strong>Antigravity</strong> CLI (warm <code>stream-json</code> sessions for <code>agy</code> &amp; <code>claude</code>) and click <strong>Test Connection</strong>.</li>
-        </ol>
-      </div>
-      <div class="card">
-        <h2>2. Five Execution Modes (Including Zero-Cursor-Takeover Background Mode)</h2>
-        <table>
-          <thead><tr><th>Mode</th><th>Description</th><th>Moves Mouse</th></tr></thead>
-          <tbody>
-            <tr><td><code>dry-run</code></td><td>Default. Plans and highlights targets on screen without clicking anything.</td><td>No</td></tr>
-            <tr><td><code>guide</code></td><td>Draws click-through highlights and numbered badges to coach you live.</td><td>No</td></tr>
-            <tr><td><code>background</code></td><td>Invokes controls directly via OS accessibility APIs (<code>AXPress</code> / UIA / AT-SPI) without moving your cursor.</td><td>No</td></tr>
-            <tr><td><code>act</code></td><td><code>#1..#N</code> AX index grounding + L2 visual self-healing; gates delete/send/pay/password actions.</td><td>Yes</td></tr>
-            <tr><td><code>antigravity</code></td><td>Hands off coding, shell, and multi-file engineering work straight to Antigravity.</td><td>Agent handoff</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="card">
-        <h2>3. Shortcuts, Physical Confirm, Kill-Switch &amp; Security</h2>
-        <ul>
-          <li><strong>Toggle Floating HUD</strong>: Press <code>Control + Space</code> anywhere (auto-clears MacBook notch via <code>safeAreaInsets</code>).</li>
-          <li><strong>Physical Confirm &amp; Anti-Misclick</strong>: High-risk actions require clicking the native <strong>Confirm card</strong> (synthetic clicks rejected); clicks enforce a <strong>300ms Calm pointer guard</strong>; active-app changes mid-plan trigger the <strong>Envelope Fence</strong> abort.</li>
-          <li><strong>Live Voice</strong>: Click the <strong>Mic icon</strong> on the floating HUD to toggle full-duplex voice (16kHz VAD in / 24kHz PCM playback with instant barge-in).</li>
-          <li><strong>Emergency Stop (~10ms)</strong>: Move physical mouse (&gt;15px), press <code>Esc</code> twice, or click <strong>Stop</strong> (releases held keys &amp; halts voice playback).</li>
-          <li><strong>Security &amp; OS-Level Privacy</strong>: API keys stay in <strong>macOS Keychain</strong>; Unix socket uses <code>0700</code> permissions + <code>flock</code> single-writer lock; capture excludes own HUD &amp; password managers; Per-App Notes reject secrets; switch to <code>ax_only</code> for zero pixel uploads.</li>
-          <li><strong>CLI Doctor &amp; Host Connect</strong>: Run <code>npm run doctor -- --json</code> or <code>node scripts/cli.mjs connect &lt;antigravity|claude-code|codex|cursor&gt;</code>.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h2>4. Claude Model Setup</h2>
-        <ul>
-          <li><strong>Native Anthropic Claude API</strong>: Select <code>Anthropic Claude API</code> in the Admin Console and enter your <code>sk-ant-...</code> key (stored in macOS Keychain, or set <code>ANTHROPIC_API_KEY</code>). Defaults to <code>claude-haiku-4-5</code> (L1 AX) and <code>claude-sonnet-4-6</code> (L2 Vision) with custom proxy Base URL support.</li>
-          <li><strong>Claude Pro / Max CLI</strong>: Select <code>Claude (claude CLI)</code> to reuse your locally logged-in official <code>claude</code> CLI via warm <code>stream-json</code> sessions with automatic <code>--model</code> forwarding.</li>
-        </ul>
+      <section class="card">
+        <h2>🚀 4-Step Cross-Platform Onboarding</h2>
+        <div class="steps-grid">
+          <div class="mini-card">
+            <span class="badge mono">STEP 1</span>
+            <h3>Launch Anywhere</h3>
+            <p>macOS: <code>linengdive.app</code> · Windows: <code>linengdive.bat</code> · Linux: <code>./linengdive.sh</code>. Auto-opens <code>127.0.0.1:38420</code>.</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge ok mono">STEP 2</span>
+            <h3>Permissions &amp; Vault</h3>
+            <p>Grant AX / Screen / Speech on macOS. API keys live encrypted in <strong>Keychain / DPAPI / Secret Service</strong>.</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge mono">STEP 3</span>
+            <h3>CLI or Native API</h3>
+            <p>Use logged-in <strong>Claude / AGY / Gemini / Codex CLIs</strong> (warm <code>stream-json</code>), or Anthropic / Gemini API keys.</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge warn mono">STEP 4</span>
+            <h3>HUD &amp; Offline Speech</h3>
+            <p>Press <kbd>Control + Space</kbd> anywhere for the Floating HUD, or tap the waveform for <strong>zero-key on-device dictation</strong>.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>🎯 Five Execution Modes</h2>
+        <div class="modes-grid">
+          <div class="mini-card">
+            <span class="badge warn mono">dry-run</span>
+            <h3>Dry-Run</h3>
+            <p>Plans and highlights target elements with zero clicks.</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge mono" style="color:var(--violet);">guide</span>
+            <h3>Guide</h3>
+            <p>Draws click-through coaching overlays and step badges.</p>
+          </div>
+          <div class="mini-card" style="border-color:var(--accent-border);">
+            <span class="badge ok mono">background · NEW</span>
+            <h3>Background</h3>
+            <p>Direct <code>AXPress</code> / UIA <code>InvokePattern</code> / AT-SPI without moving your mouse.</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge mono">act</span>
+            <h3>Act</h3>
+            <p><code>#1..#N</code> snapping + L2 visual self-healing + 300ms Calm guard.</p>
+          </div>
+          <div class="mini-card">
+            <span class="badge ok mono">antigravity</span>
+            <h3>Antigravity</h3>
+            <p>Hands shell, git, and code edits straight to your host agent (<code>L0_DIRECT</code>).</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="two-col">
+        <section class="card" style="margin-bottom:0;">
+          <h2>⚡ &lt;1ms Zero-LLM Instant Commands</h2>
+          <table>
+            <thead><tr><th>Category</th><th>Examples</th><th>Native Action</th></tr></thead>
+            <tbody>
+              <tr><td>Scroll</td><td><code>scroll down</code> / <code>向上滚动</code></td><td class="mono">scroll(dy, dx)</td></tr>
+              <tr><td>Tabs</td><td><code>next tab</code> / <code>新建标签页</code></td><td class="mono">Ctrl+Tab / ⌘T</td></tr>
+              <tr><td>History</td><td><code>go back</code> / <code>refresh</code></td><td class="mono">⌘[ / ⌘] / ⌘R</td></tr>
+              <tr><td>Launch</td><td><code>open Safari</code> / <code>打开 日历</code></td><td class="mono">openApp(name)</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card" style="margin-bottom:0;">
+          <h2>🛡 Safety, Shortcuts &amp; CLI Diagnostics</h2>
+          <p style="margin:0 0 8px;color:var(--fg-sec);font-size:12.5px;">
+            <kbd>Control + Space</kbd> toggles HUD · <kbd>Esc × 2</kbd> or moving physical mouse &gt;15px trips the ~10ms kill-switch.
+          </p>
+          <p style="margin:0 0 8px;color:var(--fg-sec);font-size:12.5px;">
+            Risky actions trigger a native <strong>Physical Confirm Card</strong> plus optional zero-pixel <strong>AI SafetyDecider (Ollama)</strong>.
+          </p>
+          <pre class="mono">npm run doctor -- --json          # Runtime &amp; CLI diagnostics
+npm run replay -- --limit 20      # Obs/Plan/Safe/Act waterfall
+node scripts/cli.mjs connect antigravity</pre>
+        </section>
       </div>
     </div>
   </div>
 
   <script>
     let lang = 'zh';
+    function renderTheme() {
+      const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      document.getElementById('theme-btn').textContent =
+        cur === 'dark' ? (lang === 'zh' ? '☀️ 亮色' : '☀️ Light') : (lang === 'zh' ? '🌙 暗色' : '🌙 Dark');
+    }
     function renderLang() {
       const isZh = lang === 'zh';
       document.documentElement.lang = isZh ? 'zh-CN' : 'en';
-      document.getElementById('page-title').textContent = isZh ? 'linengdive 使用帮助手册' : 'linengdive Help Manual';
+      document.getElementById('page-title').textContent = isZh ? 'linengdive v0.6.0 · 使用帮助手册' : 'linengdive v0.6.0 · Help Manual';
       document.getElementById('lang-btn').textContent = isZh ? 'English' : '中文';
       document.getElementById('back-link').textContent = isZh ? '← 返回后台配置中心' : '← Back to Admin Console';
       document.getElementById('content-zh').style.display = isZh ? 'block' : 'none';
       document.getElementById('content-en').style.display = isZh ? 'none' : 'block';
+      renderTheme();
     }
+    document.getElementById('theme-btn').addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('ld-theme', next); } catch (e) {}
+      renderTheme();
+    });
     document.getElementById('lang-btn').addEventListener('click', async () => {
       lang = lang === 'zh' ? 'en' : 'zh';
       renderLang();
@@ -201,7 +431,7 @@
         body: JSON.stringify({ language: lang }),
       }).catch(() => {});
     });
-    fetch('/api/state').then(r => r.json()).then(s => {
+    fetch('/api/state').then((r) => r.json()).then((s) => {
       if (s?.config?.language === 'en') lang = 'en';
       renderLang();
     }).catch(() => renderLang());
