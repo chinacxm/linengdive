@@ -1,0 +1,44 @@
+# linengdive
+
+> Cross-platform (macOS / Windows / Linux) dual-brain real-time desktop control and screen coaching agent for Google Antigravity, Claude Code, Codex, and Cursor.
+
+- Repository: https://github.com/chinacxm/linengdive
+- Releases & SHA256SUMS: https://github.com/chinacxm/linengdive/releases/latest
+- License: MIT
+
+## Quick Install (SHA-256 Verified)
+
+- macOS (Apple Silicon) & Linux:
+  `curl -fsSL https://raw.githubusercontent.com/chinacxm/linengdive/main/scripts/install.sh | bash`
+- Windows 10/11 (PowerShell):
+  `irm https://raw.githubusercontent.com/chinacxm/linengdive/main/scripts/install.ps1 | iex`
+- From source (Node.js >= 22.6.0):
+  `git clone https://github.com/chinacxm/linengdive.git && cd linengdive && npm ci && npm start`
+
+## One-Click MCP Host Registration
+
+```bash
+node scripts/cli.mjs doctor --json
+node scripts/cli.mjs connect antigravity
+node scripts/cli.mjs connect claude-code
+node scripts/cli.mjs connect codex
+node scripts/cli.mjs connect cursor
+node scripts/cli.mjs replay --limit 20
+```
+
+## Core Architecture
+
+- **4-Speed Hybrid Grounding**: `<1ms` Zero-LLM Instant Fast-Path (`brain/src/instant.ts`) -> `L0_DIRECT` host agent handoff -> `L1_AX_SEMANTIC` (`#1..#N` numbered element table) -> `L2_VISUAL_CU` (Set-of-Marks visual self-healing) + Line-by-line NDJSON streaming dispatch (`brain/src/streaming-planner.ts`).
+- **5 Execution Modes**: `dry-run`, `guide`, `background` (zero-cursor AXPress / UIA InvokePattern / AT-SPI2 doAction), `act`, and `antigravity`.
+- **Voice**: Zero-key on-device offline dictation (macOS `SFSpeechRecognizer`, Windows `.NET System.Speech`, Linux loopback `whisper.cpp`/`whisper-cli`) + macOS full-duplex Live Voice with `livePrivateApp` single-app privacy cropping.
+- **Safety**: `PreToolUse` hook + `SafetyGuard` + optional zero-pixel `SafetyDecider` + `ObservationEnvelope` active-app fence + `300ms Calm` pointer guard + native physical `Confirm` dialog + `0700` Unix socket + `flock` single-writer lock + multi-slot OS encrypted vault.
+
+## Documentation
+
+- English README: https://github.com/chinacxm/linengdive/blob/main/README.md
+- Chinese README: https://github.com/chinacxm/linengdive/blob/main/README.zh-CN.md
+- User & Technical Manual: https://github.com/chinacxm/linengdive/blob/main/HELP.md
+- Benchmarks: https://github.com/chinacxm/linengdive/blob/main/BENCHMARKS.md
+- Security Policy: https://github.com/chinacxm/linengdive/blob/main/SECURITY.md
+- Contributing Guide: https://github.com/chinacxm/linengdive/blob/main/CONTRIBUTING.md
+- Antigravity Skill: https://github.com/chinacxm/linengdive/blob/main/plugin/skills/desktop-control/SKILL.md

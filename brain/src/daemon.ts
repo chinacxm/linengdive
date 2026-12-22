@@ -33,6 +33,22 @@ export interface HUDGoalEvent {
   mode?: 'dry-run' | 'act' | 'background' | 'guide' | 'antigravity';
 }
 
+/**
+ * Checks whether the current frontmost desktop context matches an optional Live Private Mode filter
+ * (matches either `appName` or `bundleId`, case-insensitively).
+ */
+export function isLivePrivateAppAllowed(
+  ctx: { appName?: string; bundleId?: string } | null | undefined,
+  livePrivateApp?: string,
+): boolean {
+  const filter = (livePrivateApp ?? '').trim().toLowerCase();
+  if (!filter) return true;
+  if (!ctx) return false;
+  const app = (ctx.appName ?? '').trim().toLowerCase();
+  const bid = (ctx.bundleId ?? '').trim().toLowerCase();
+  return app === filter || bid === filter || app.includes(filter) || bid.includes(filter);
+}
+
 export interface DaemonController {
   handleGoalSubmitted(event: HUDGoalEvent): Promise<void>;
   handleEmergencyStop(reason: string): void;
@@ -102,6 +118,16 @@ export function createDaemonController(
           void ipc.interruptAudio?.().catch(() => {});
         },
         onToolCall: async (call) => {
+          const privateTarget = engine.config.livePrivateApp?.trim();
+          if (privateTarget) {
+            const activeCtx = await ipc.getContext().catch(() => null);
+            if (!isLivePrivateAppAllowed(activeCtx, privateTarget)) {
+              return {
+                status: 'blocked',
+                summary: `Live Private Mode locked to "${privateTarget}"; active app "${activeCtx?.appName ?? 'unknown'}" skipped.`,
+              };
+            }
+          }
           if (call.name === 'desktop_annotate_guide') {
             const res = await engine.executeGoalLoop(String(call.args.target ?? call.args.label ?? ''), { mode: 'guide' });
             return { status: res.status, summary: res.summary };
@@ -122,9 +148,24 @@ export function createDaemonController(
       });
       liveSession.connect();
       await ipc.startAudio();
-      // Stream screen context at up to 1 FPS (frame-diff gated inside liveSession, skipped in ax_only mode)
+      // Stream screen context at up to 1 FPS (frame-diff gated inside liveSession, skipped in ax_only mode).
+      // When livePrivateApp is configured, only capture activeWindowOnly when that exact app is frontmost.
       liveVideoTimer = setInterval(() => {
         if (!liveSession || engine.config.privacyMode === 'ax_only') return;
+        const privateTarget = engine.config.livePrivateApp?.trim();
+        if (privateTarget) {
+          void ipc
+            .getContext()
+            .then((ctx) => {
+              if (!isLivePrivateAppAllowed(ctx, privateTarget)) return null;
+              return ipc.captureFrame({ maxDimension: 768, activeWindowOnly: true });
+            })
+            .then((frame) => {
+              if (frame) liveSession?.sendVideoFrame(frame.jpegBase64, frame.frameHash);
+            })
+            .catch(() => {});
+          return;
+        }
         void ipc
           .captureFrame({ maxDimension: 768, activeWindowOnly: false })
           .then((frame) => {

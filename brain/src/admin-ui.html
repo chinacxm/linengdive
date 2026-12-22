@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>linengdive 本地后台配置中心 · v0.6.0</title>
+  <title>linengdive 本地后台配置中心 · v0.7.0</title>
   <script>
     (function () {
       try {
@@ -588,7 +588,7 @@
         <div>
           <h1>
             <span>linengdive</span>
-            <span class="ver-pill mono">v0.6.0</span>
+            <span class="ver-pill mono">v0.7.0</span>
           </h1>
           <div class="sub">
             <span data-i18n="subtitle">跨平台双脑桌面操控 · macOS / Windows / Linux · </span>
@@ -763,6 +763,9 @@
           <input id="appNotesEnabled" type="checkbox" />
         </div>
 
+        <label for="livePrivateApp" data-i18n="lblLivePrivate">Live 语音单应用隐私裁剪（留空全屏；填 Safari 等则仅捕获该前台窗口）</label>
+        <input id="livePrivateApp" type="text" placeholder="Safari / com.apple.Safari" class="mono" />
+
         <label for="safetyDecider" data-i18n="lblDecider">二次 AI 语义安审器（纯文本零截图 · 仅可升级拦截，不可降级放行）</label>
         <div class="row">
           <select id="safetyDecider" style="flex:1.4">
@@ -836,6 +839,7 @@
         chkConfirm: '高危操作物理 Confirm 确认卡 & 300ms Calm 防抖守卫',
         chkNotes: '启用 Per-App Notes（仅对当前前台应用注入）',
         lblDecider: '二次 AI 语义安审器（纯文本零截图 · 仅可升级拦截，不可降级放行）',
+        lblLivePrivate: 'Live 语音单应用隐私裁剪（留空全屏；填 Safari 等仅捕获该前台窗口）',
         lblBlacklist: '抓屏物理屏蔽黑名单（1Password / 钥匙串 / Bitwarden 默认隔离）',
         btnAdd: '添加',
         sec3: '五模式在线沙盒与极速快道',
@@ -885,6 +889,7 @@
         chkConfirm: 'Physical Confirm card & 300ms Calm pointer guard',
         chkNotes: 'Enable Per-App Notes (injected only for active app)',
         lblDecider: 'Secondary AI Safety Decider (zero-pixel text escalation only)',
+        lblLivePrivate: 'Live Voice Private Mode App Filter (blank = full screen; e.g. Safari = crop to app only)',
         lblBlacklist: 'Excluded App Blacklist (1Password / Keychain / Bitwarden)',
         btnAdd: 'Add',
         sec3: '5-Mode Sandbox & <1ms Instant Path',
@@ -1043,6 +1048,7 @@
       document.getElementById('l2Model').value = c.l2Model || '';
       document.getElementById('dailyBudgetUsd').value = c.dailyBudgetUsd ?? 1.0;
       document.getElementById('privacyMode').value = c.privacyMode || 'hybrid';
+      document.getElementById('livePrivateApp').value = c.livePrivateApp || '';
       document.getElementById('highRiskConfirm').checked = !!c.highRiskConfirm;
       document.getElementById('appNotesEnabled').checked = !!c.appNotesEnabled;
       document.getElementById('safetyDecider').value = c.safetyDecider || 'off';
@@ -1118,6 +1124,7 @@
         l2Model: document.getElementById('l2Model').value.trim(),
         dailyBudgetUsd: Number(document.getElementById('dailyBudgetUsd').value || 1.0),
         privacyMode: document.getElementById('privacyMode').value,
+        livePrivateApp: document.getElementById('livePrivateApp').value.trim(),
         highRiskConfirm: document.getElementById('highRiskConfirm').checked,
         appNotesEnabled: document.getElementById('appNotesEnabled').checked,
         safetyDecider: document.getElementById('safetyDecider').value,
@@ -1204,6 +1211,7 @@
     document.getElementById('save-model').addEventListener('click', () => saveConfig());
     document.getElementById('refresh-state').addEventListener('click', refresh);
     document.getElementById('privacyMode').addEventListener('change', () => saveConfig());
+    document.getElementById('livePrivateApp').addEventListener('change', () => saveConfig());
     document.getElementById('highRiskConfirm').addEventListener('change', () => saveConfig());
     document.getElementById('appNotesEnabled').addEventListener('change', () => saveConfig());
     document.getElementById('safetyDecider').addEventListener('change', () => saveConfig());

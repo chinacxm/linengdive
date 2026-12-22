@@ -12,7 +12,10 @@ import {
   SafetyGuard,
   UnifiedModelProvider,
   UnixIPCClient,
+  buildElementTable,
   mapFrameCoordToScreen,
+  matchInstantCommand,
+  resolveElementFromTable,
   startAdminServer,
 } from '../brain/src/index.ts';
 
@@ -237,10 +240,67 @@ async function runBrainStressBench() {
       await admin.close();
     }
 
+    // v0.7.0: 2,000x Instant Fast-Path (<1ms zero-LLM) + 1,000x #1..#N Element Table snapping
+    const instantSamples = [];
+    const instantGoals = ['scroll down', '向下滚动', 'next tab', '新建标签页', 'open Safari', '打开 日历'];
+    for (let i = 0; i < 2000; i += 1) {
+      const t0 = performance.now();
+      matchInstantCommand(instantGoals[i % instantGoals.length], process.platform);
+      instantSamples.push(performance.now() - t0);
+    }
+
+    const somSamples = [];
+    for (let i = 0; i < 1000; i += 1) {
+      const t0 = performance.now();
+      const tbl = buildElementTable(mockContext.axNodes, 90);
+      resolveElementFromTable(tbl, { targetIndex: (i % 40) + 1 });
+      somSamples.push(performance.now() - t0);
+    }
+
+    // v0.7.0: 100x Streaming NDJSON line-by-line 3-step dispatch (measures TTFA & total)
+    const streamTtfaSamples = [];
+    const streamTotalSamples = [];
+    for (let run = 0; run < 100; run += 1) {
+      const streamEngine = new LinengDiveEngine(
+        { ...DEFAULT_CONFIG, dataDir: tmpDir, provider: 'demo' },
+        {
+          ping: async () => true,
+          getContext: async () => mockContext,
+          captureFrame: async () => { throw new Error('unused'); },
+          setBlacklist: async () => {},
+          click: async () => {},
+          performBackgroundAction: async () => true,
+          typeText: async () => {},
+          scroll: async () => {},
+          drawOverlay: async () => {},
+          updateHUD: async () => {},
+          resetAbort: async () => {},
+        },
+      );
+      async function* mockNdjson() {
+        yield '{"type":"click","targetIndex":2,"intent":"Invoke #2"}\n';
+        yield '{"type":"scroll","deltaY":-120,"intent":"Scroll down"}\n';
+        yield '{"type":"done","intent":"Completed"}\n';
+      }
+      const t0 = performance.now();
+      const sRes = await streamEngine.executeStreamingPlan('Stream 3 steps', mockNdjson(), { mode: 'background' });
+      streamTotalSamples.push(performance.now() - t0);
+      streamTtfaSamples.push(sRes.firstActionMs ?? 0);
+      if (sRes.status !== 'completed' || sRes.totalSteps !== 3) {
+        throw new Error(`Streaming benchmark failure at run ${run}: ${sRes.status}`);
+      }
+    }
+
     return {
       microOps2000Ms: Number(microElapsedMs.toFixed(2)),
       microOpsPerSec: Math.round(2000 / (microElapsedMs / 1000)),
       highRiskIntercepted: blockedCount,
+      instantFastPath2000: summarizeMs(instantSamples),
+      elementTableSnap1000: summarizeMs(somSamples),
+      streamingDispatch100: {
+        ttfa: summarizeMs(streamTtfaSamples),
+        total: summarizeMs(streamTotalSamples),
+      },
       multiStep100Workflows: summarizeMs(workflowSamples),
       admin120Concurrent: {
         ...summarizeMs(adminSamples),
@@ -275,26 +335,43 @@ async function runLiveCLIBench() {
   return results;
 }
 
-const benchBin = path.join(REPO_ROOT, 'native/.build/release/LinengDiveBench');
-if (!fs.existsSync(benchBin)) {
-  execFileSync('swift', ['build', '--package-path', path.join(REPO_ROOT, 'native'), '-c', 'release'], {
-    stdio: 'inherit',
-  });
-}
-
-const osVersion = execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim();
-const cpuBrand = execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string'], { encoding: 'utf8' }).trim();
+const brainOnly = process.argv.includes('--brain-only') || process.platform !== 'darwin';
 const memGb = Math.round(os.totalmem() / (1024 ** 3));
 
-const nativeCrossApp = await runNativeCrossAppBench(benchBin);
-const nativeIPC = await runNativeIPCBench(benchBin);
+let osLabel = `${os.type()} ${os.release()}`;
+let cpuBrand = os.cpus()[0]?.model || process.arch;
+let nativeCrossApp = null;
+let nativeIPC = null;
+
+if (process.platform === 'darwin') {
+  try {
+    osLabel = `macOS ${execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim()}`;
+    cpuBrand = execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string'], { encoding: 'utf8' }).trim();
+  } catch {
+    // keep os.type fallback
+  }
+}
+
+if (!brainOnly && process.platform === 'darwin') {
+  const benchBin = path.join(REPO_ROOT, 'native/.build/release/LinengDiveBench');
+  if (!fs.existsSync(benchBin)) {
+    execFileSync('swift', ['build', '--package-path', path.join(REPO_ROOT, 'native'), '-c', 'release'], {
+      stdio: 'inherit',
+    });
+  }
+  nativeCrossApp = await runNativeCrossAppBench(benchBin);
+  nativeIPC = await runNativeIPCBench(benchBin);
+}
+
 const brainStress = await runBrainStressBench();
-const liveCLIs = await runLiveCLIBench();
+const liveCLIs = brainOnly ? [] : await runLiveCLIBench();
 
 const fullReport = {
   measuredAt: new Date().toISOString(),
   environment: {
-    os: `macOS ${osVersion}`,
+    platform: process.platform,
+    arch: process.arch,
+    os: osLabel,
     cpu: cpuBrand,
     memoryGb: memGb,
     node: process.version,

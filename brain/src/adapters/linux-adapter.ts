@@ -12,10 +12,26 @@ import type {
   CaptureFrame,
   DesktopContext,
   LinengDiveConfig,
+  LocalSpeechResult,
   NativeAdapter,
   OverlayAnnotation,
   PermissionStatus,
 } from '../types.ts';
+
+/**
+ * Strictly validates that a local Whisper HTTP server URL points ONLY to loopback
+ * (`127.0.0.1`, `::1`, or `localhost`), ensuring voice audio never leaves the machine.
+ */
+export function isLoopbackHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === '127.0.0.1' || host === '::1' || host === '[::1]' || host === 'localhost';
+  } catch {
+    return false;
+  }
+}
 
 export interface LinuxCommandRunner {
   (binary: string, args: string[], opts?: { timeoutMs?: number; input?: string }): Promise<{ stdout: string; stderr: string }>;
@@ -91,6 +107,7 @@ export interface LinuxCapabilities {
   secretTool: string | null;
   audioRecord: string | null;
   gtkLaunch?: string | null;
+  whisperCli?: string | null;
 }
 
 export function detectLinuxCapabilities(env: NodeJS.ProcessEnv = process.env): LinuxCapabilities {
@@ -119,6 +136,7 @@ export function detectLinuxCapabilities(env: NodeJS.ProcessEnv = process.env): L
     secretTool: resolveBinaryPath('secret-tool') ?? null,
     audioRecord: resolveBinaryPath('pw-record') ?? resolveBinaryPath('parecord') ?? resolveBinaryPath('arecord') ?? null,
     gtkLaunch: resolveBinaryPath('gtk-launch') ?? null,
+    whisperCli: resolveBinaryPath('whisper-cli') ?? resolveBinaryPath('whisper-cpp') ?? resolveBinaryPath('whisper') ?? null,
   };
 }
 
@@ -649,6 +667,130 @@ print("BG_FAIL")
       return;
     }
     throw new Error('Linux hotkey requires xdotool (X11) or wtype (Wayland).');
+  }
+
+  /**
+   * On-device offline speech dictation on Linux using local audio capture
+   * (`pw-record` / `parecord` / `arecord`) + strictly-loopback `whisper.cpp` server
+   * (`LINENGDIVE_WHISPER_URL=http://127.0.0.1:8178/inference`) or local `whisper-cli`.
+   * Never sends audio off-device and deletes the temporary WAV file immediately.
+   */
+  async listenOnce(opts?: { timeoutSec?: number; language?: AppLanguage }): Promise<LocalSpeechResult> {
+    this.ensureNotAborted();
+    const timeoutSec = Math.max(3, Math.min(15, opts?.timeoutSec ?? 6));
+    const langCode = (opts?.language ?? this.language) === 'en' ? 'en' : 'zh';
+    const whisperUrl = (process.env.LINENGDIVE_WHISPER_URL || '').trim();
+    const whisperModel = (process.env.LINENGDIVE_WHISPER_MODEL || '').trim();
+
+    if (!this.caps.audioRecord) {
+      return {
+        ok: false,
+        transcript: '',
+        onDevice: true,
+        detail: 'No Linux audio recorder found (install pipewire pw-record, pulseaudio parecord, or alsa-utils arecord).',
+      };
+    }
+
+    if (whisperUrl && !isLoopbackHttpUrl(whisperUrl)) {
+      return {
+        ok: false,
+        transcript: '',
+        onDevice: true,
+        detail: 'Blocked: LINENGDIVE_WHISPER_URL must be a literal loopback http://127.0.0.1 or http://localhost address.',
+      };
+    }
+
+    if (!whisperUrl && !this.caps.whisperCli) {
+      return {
+        ok: false,
+        transcript: '',
+        onDevice: true,
+        detail: 'Configure local whisper.cpp server (LINENGDIVE_WHISPER_URL=http://127.0.0.1:8178/inference) or install whisper-cli for Linux offline STT.',
+      };
+    }
+
+    const tmpWav = path.join(os.tmpdir(), `linengdive-stt-${Date.now()}.wav`);
+    try {
+      const recName = path.basename(this.caps.audioRecord);
+      if (recName === 'arecord') {
+        await this.runner(
+          this.caps.audioRecord,
+          ['-d', String(timeoutSec), '-f', 'S16_LE', '-r', '16000', '-c', '1', '-q', tmpWav],
+          { timeoutMs: (timeoutSec + 4) * 1000 },
+        );
+      } else {
+        // pw-record / parecord run until stopped; cap via timeout(1) or runner timeout gracefully
+        const timeoutBin = resolveBinaryPath('timeout');
+        if (timeoutBin) {
+          await this.runner(
+            timeoutBin,
+            [String(timeoutSec), this.caps.audioRecord, '--rate=16000', '--channels=1', tmpWav],
+            { timeoutMs: (timeoutSec + 4) * 1000 },
+          ).catch(() => {});
+        } else {
+          await this.runner(
+            this.caps.audioRecord,
+            ['--rate=16000', '--channels=1', tmpWav],
+            { timeoutMs: timeoutSec * 1000 },
+          ).catch(() => {});
+        }
+      }
+
+      if (!fs.existsSync(tmpWav) || fs.statSync(tmpWav).size < 64) {
+        return { ok: false, transcript: '', onDevice: true, detail: 'No audio captured from microphone.' };
+      }
+
+      if (whisperUrl) {
+        const audioBuf = fs.readFileSync(tmpWav);
+        const form = new FormData();
+        form.append('file', new Blob([audioBuf], { type: 'audio/wav' }), 'speech.wav');
+        form.append('language', langCode);
+        form.append('response_format', 'json');
+        const resp = await fetch(whisperUrl, {
+          method: 'POST',
+          body: form,
+          redirect: 'error',
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!resp.ok) {
+          return { ok: false, transcript: '', onDevice: true, detail: `Local whisper server HTTP ${resp.status}` };
+        }
+        const data = (await resp.json()) as { text?: string };
+        const transcript = String(data.text ?? '').trim();
+        return {
+          ok: Boolean(transcript),
+          transcript,
+          onDevice: true,
+          detail: transcript ? 'Completed (loopback whisper-server)' : 'No speech detected',
+        };
+      }
+
+      // Local whisper-cli fallback
+      const cliArgs = ['-f', tmpWav, '-l', langCode, '-nt'];
+      if (whisperModel) cliArgs.unshift('-m', whisperModel);
+      const { stdout } = await this.runner(this.caps.whisperCli!, cliArgs, { timeoutMs: 20000 });
+      const transcript = stdout
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith('['))
+        .join(' ')
+        .trim();
+      return {
+        ok: Boolean(transcript),
+        transcript,
+        onDevice: true,
+        detail: transcript ? 'Completed (local whisper-cli)' : 'No speech detected',
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        transcript: '',
+        onDevice: true,
+        detail: err instanceof Error ? err.message : String(err),
+      };
+    } finally {
+      fs.rmSync(tmpWav, { force: true });
+    }
   }
 
   async requestConfirm(intent: string, reason: string, timeoutSec = 30): Promise<boolean> {

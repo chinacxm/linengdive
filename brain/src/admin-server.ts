@@ -114,6 +114,7 @@ export async function startAdminServer(
         liveModel: engine.config.liveModel,
         dailyBudgetUsd: engine.config.dailyBudgetUsd,
         privacyMode: engine.config.privacyMode,
+        livePrivateApp: engine.config.livePrivateApp ?? '',
         highRiskConfirm: engine.config.highRiskConfirm,
         safetyDecider: engine.config.safetyDecider ?? 'off',
         safetyDeciderBaseUrl: engine.config.safetyDeciderBaseUrl ?? 'http://127.0.0.1:11434/v1',
@@ -213,6 +214,9 @@ export async function startAdminServer(
         }
         if (body.privacyMode === 'hybrid' || body.privacyMode === 'ax_only') {
           engine.config.privacyMode = body.privacyMode;
+        }
+        if (typeof body.livePrivateApp === 'string') {
+          engine.config.livePrivateApp = body.livePrivateApp.trim();
         }
         if (typeof body.highRiskConfirm === 'boolean') engine.config.highRiskConfirm = body.highRiskConfirm;
         if (typeof body.safetyDecider === 'string' && VALID_DECIDERS.has(body.safetyDecider as SafetyDeciderMode)) {

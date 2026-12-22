@@ -197,6 +197,8 @@ export interface LinengDiveConfig {
   liveModel: string;
   dailyBudgetUsd: number;
   privacyMode: 'hybrid' | 'ax_only';
+  /** Optional Live Voice Private Mode target app name or bundleId (only captures/acts on this app). */
+  livePrivateApp?: string;
   safetyDecider?: SafetyDeciderMode;
   safetyDeciderBaseUrl?: string;
   safetyDeciderModel?: string;

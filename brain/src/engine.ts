@@ -25,6 +25,7 @@ import {
 } from './router.ts';
 import { SafetyDecider } from './safety-decider.ts';
 import { SafetyGuard } from './safety-guard.ts';
+import { streamActionsFromTextChunks } from './streaming-planner.ts';
 import { TraceStore } from './trace-store.ts';
 
 export interface GoalExecutionResult {
@@ -75,6 +76,8 @@ export interface GoalLoopResult {
   summary: string;
   estimatedUsd: number;
   durationMs: number;
+  /** Time from loop start to first executed/previewed action (streaming dispatch telemetry). */
+  firstActionMs?: number;
 }
 
 function contextSignature(ctx: DesktopContext): string {
@@ -746,6 +749,399 @@ export class LinengDiveEngine {
       summary: 'Execution aborted by emergency stop.',
       estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
       durationMs: Date.now() - start,
+    };
+  }
+
+  /**
+   * v0.7.0 Line-by-Line Streaming Action Dispatcher.
+   * Executes each streamed NDJSON action line immediately as it arrives from the model
+   * (overlapping safety review & execution with subsequent token generation) while enforcing
+   * #1..#N element snapping, SafetyGuard + AI SafetyDecider, and ObservationEnvelope fencing.
+   */
+  async executeStreamingPlan(
+    goal: string,
+    source: AsyncIterable<string | DesktopAction>,
+    opts: { mode?: ExecutionMode; maxSteps?: number } = {},
+  ): Promise<GoalLoopResult> {
+    const start = Date.now();
+    const sessionId = `gds_${crypto.randomBytes(4).toString('hex')}`;
+    const mode: ExecutionMode = opts.mode ?? 'act';
+    const maxSteps = Math.max(1, opts.maxSteps ?? this.config.maxStepsPerGoal);
+    this.aborted = false;
+
+    const steps: GoalExecutionResult[] = [];
+    let firstActionMs: number | undefined;
+
+    await this.adapter.resetAbort();
+    const tObs0 = Date.now();
+    const initialCtx = await this.adapter.getContext();
+    const initialObserveMs = Date.now() - tObs0;
+    const envelope: ObservationEnvelope = {
+      bundleId: initialCtx.bundleId,
+      windowTitle: initialCtx.windowTitle,
+      displayWidth: initialCtx.displayWidth,
+      displayHeight: initialCtx.displayHeight,
+      capturedAt: Date.now(),
+    };
+    const elementTable = buildElementTable(initialCtx.axNodes, 90);
+
+    async function* normalizeStream(
+      input: AsyncIterable<string | DesktopAction>,
+    ): AsyncGenerator<DesktopAction> {
+      const textBuffer: string[] = [];
+      for await (const item of input) {
+        if (typeof item === 'string') {
+          textBuffer.push(item);
+          if (item.includes('\n')) {
+            const joined = textBuffer.splice(0).join('');
+            const lastNl = joined.lastIndexOf('\n');
+            const complete = joined.slice(0, lastNl + 1);
+            const tail = joined.slice(lastNl + 1);
+            if (tail) textBuffer.push(tail);
+            async function* singleChunk() {
+              yield complete;
+            }
+            for await (const act of streamActionsFromTextChunks(singleChunk())) {
+              yield act;
+            }
+          }
+        } else {
+          yield item;
+        }
+      }
+      if (textBuffer.length > 0) {
+        const rest = textBuffer.join('');
+        async function* tailChunk() {
+          yield rest;
+        }
+        for await (const act of streamActionsFromTextChunks(tailChunk())) {
+          yield act;
+        }
+      }
+    }
+
+    for await (const rawAction of normalizeStream(source)) {
+      if (this.aborted) {
+        return {
+          sessionId,
+          status: 'aborted',
+          totalSteps: steps.length,
+          escalations: 0,
+          steps,
+          summary: `Streaming plan aborted after ${steps.length} step(s).`,
+          estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+          durationMs: Date.now() - start,
+          firstActionMs,
+        };
+      }
+      if (steps.length >= maxSteps) {
+        return {
+          sessionId,
+          status: 'max_steps',
+          totalSteps: steps.length,
+          escalations: 0,
+          steps,
+          summary: `Streaming plan reached maxSteps (${maxSteps}).`,
+          estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+          durationMs: Date.now() - start,
+          firstActionMs,
+        };
+      }
+
+      const stepStart = Date.now();
+      const observeMs = steps.length === 0 ? initialObserveMs : 0;
+      const planMs = Math.max(0, stepStart - start);
+
+      let action: DesktopAction = { ...rawAction };
+      const resolvedEl = resolveElementFromTable(elementTable, action);
+      if (resolvedEl) {
+        action = {
+          ...action,
+          targetIndex: resolvedEl.index,
+          targetNodeId: resolvedEl.id,
+          targetLabel: action.targetLabel || resolvedEl.title,
+          x: resolvedEl.cx,
+          y: resolvedEl.cy,
+          rect: resolvedEl.frame,
+        };
+      }
+
+      if (action.type === 'done') {
+        const timings: StepPhaseTimings = { observeMs, planMs, safetyMs: 0, actMs: 0 };
+        const okSafety: SafetyDecision = { decision: 'allow', reason: 'Stream completed.' };
+        this.logTrace(sessionId, initialCtx, action, okSafety, Date.now() - stepStart, 'ok', undefined, mode, timings);
+        steps.push({
+          sessionId,
+          status: 'completed',
+          tierUsed: action.tier,
+          actionType: 'done',
+          actionIntent: action.intent,
+          summary: `Completed (stream): ${action.intent}`,
+          safety: okSafety,
+          timings,
+          estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+          durationMs: Date.now() - stepStart,
+        });
+        return {
+          sessionId,
+          status: 'completed',
+          totalSteps: steps.length,
+          escalations: 0,
+          steps,
+          summary: `Streaming plan completed in ${steps.length} step(s): ${action.intent}`,
+          estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+          durationMs: Date.now() - start,
+          firstActionMs,
+        };
+      }
+
+      const tSafe0 = Date.now();
+      let safety = this.safetyGuard.evaluate({
+        context: initialCtx,
+        action,
+        goal,
+        dryRun: mode === 'dry-run',
+        budgetExceeded: this.costTracker.getSummary().budgetExceeded,
+      });
+      safety = await this.safetyDecider.review({
+        baseDecision: safety,
+        context: initialCtx,
+        action,
+        goal,
+        dryRun: mode === 'dry-run',
+      });
+      const safetyMs = Date.now() - tSafe0;
+
+      if (safety.decision === 'deny') {
+        const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: 0 };
+        this.logTrace(sessionId, initialCtx, action, safety, Date.now() - stepStart, 'blocked', safety.reason, mode, timings);
+        steps.push({
+          sessionId,
+          status: 'blocked',
+          tierUsed: action.tier,
+          actionType: action.type,
+          actionIntent: action.intent,
+          summary: safety.reason,
+          safety,
+          timings,
+          estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+          durationMs: Date.now() - stepStart,
+        });
+        return {
+          sessionId,
+          status: 'blocked',
+          totalSteps: steps.length,
+          escalations: 0,
+          steps,
+          summary: safety.reason,
+          estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+          durationMs: Date.now() - start,
+          firstActionMs,
+        };
+      }
+
+      if (safety.decision === 'ask') {
+        await this.adapter.updateHUD('confirming', `需确认: ${action.intent}`);
+        if ((mode === 'act' || mode === 'background') && this.adapter.requestConfirm) {
+          const approved = await this.adapter.requestConfirm(action.intent, safety.reason, 30);
+          if (!approved) {
+            const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: 0 };
+            this.logTrace(sessionId, initialCtx, action, safety, Date.now() - stepStart, 'blocked', `Confirm rejected: ${safety.reason}`, mode, timings);
+            return {
+              sessionId,
+              status: 'blocked',
+              totalSteps: steps.length + 1,
+              escalations: 0,
+              steps,
+              summary: `Rejected by native Confirm card: ${safety.reason}`,
+              estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+              durationMs: Date.now() - start,
+              firstActionMs,
+            };
+          }
+        } else {
+          const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: 0 };
+          this.logTrace(sessionId, initialCtx, action, safety, Date.now() - stepStart, 'blocked', safety.reason, mode, timings);
+          steps.push({
+            sessionId,
+            status: 'needs_confirmation',
+            tierUsed: action.tier,
+            actionType: action.type,
+            actionIntent: action.intent,
+            summary: safety.reason,
+            pendingAction: action,
+            safety,
+            timings,
+            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+            durationMs: Date.now() - stepStart,
+          });
+          return {
+            sessionId,
+            status: 'needs_confirmation',
+            totalSteps: steps.length,
+            escalations: 0,
+            steps,
+            summary: safety.reason,
+            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+            durationMs: Date.now() - start,
+            firstActionMs,
+          };
+        }
+      }
+
+      const tAct0 = Date.now();
+      if (
+        (mode === 'act' || mode === 'background') &&
+        (action.type === 'click' ||
+          action.type === 'double_click' ||
+          action.type === 'right_click' ||
+          action.type === 'type' ||
+          action.type === 'scroll' ||
+          action.type === 'hotkey')
+      ) {
+        const freshCtx = await this.adapter.getContext().catch(() => null);
+        if (freshCtx && envelope.bundleId && freshCtx.bundleId && freshCtx.bundleId !== envelope.bundleId) {
+          const fenceMsg = `Aborted (stale_envelope_app_changed): active app changed from ${envelope.bundleId} to ${freshCtx.bundleId}`;
+          const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
+          this.logTrace(sessionId, freshCtx, action, safety, Date.now() - stepStart, 'aborted', fenceMsg, mode, timings);
+          return {
+            sessionId,
+            status: 'aborted',
+            totalSteps: steps.length + 1,
+            escalations: 0,
+            steps,
+            summary: fenceMsg,
+            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+            durationMs: Date.now() - start,
+            firstActionMs,
+          };
+        }
+      }
+
+      if (firstActionMs === undefined) {
+        firstActionMs = Date.now() - start;
+      }
+
+      if (mode === 'dry-run') {
+        const previewRect = action.rect ?? initialCtx.windowFrame ?? { x: 100, y: 100, width: 120, height: 40 };
+        await this.adapter.drawOverlay({
+          kind: 'highlight',
+          rect: previewRect,
+          label: `[演练] ${action.intent}`,
+          stepNumber: steps.length + 1,
+          colorHex: '#F59E0B',
+          durationMs: 4000,
+        });
+      } else if (mode === 'guide' || action.type === 'annotate') {
+        if (action.rect) {
+          await this.adapter.drawOverlay({
+            kind: 'highlight',
+            rect: action.rect,
+            label: action.targetLabel ?? action.intent,
+            stepNumber: steps.length + 1,
+            colorHex: '#8B5CF6',
+            durationMs: 4000,
+          });
+        }
+      } else if (mode === 'background') {
+        if (action.type === 'click' || action.type === 'double_click') {
+          const ok = this.adapter.performBackgroundAction
+            ? await this.adapter.performBackgroundAction({
+                nodeId: action.targetNodeId,
+                role: resolvedEl?.role,
+                title: action.targetLabel ?? resolvedEl?.title,
+                actionKind: 'click',
+              })
+            : false;
+          if (!ok) {
+            const bgErr = 'Background streaming action requires an actionable accessibility element (physical mouse movement disabled).';
+            return {
+              sessionId,
+              status: 'blocked',
+              totalSteps: steps.length + 1,
+              escalations: 0,
+              steps,
+              summary: bgErr,
+              estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+              durationMs: Date.now() - start,
+              firstActionMs,
+            };
+          }
+        } else if (action.type === 'type' && action.text) {
+          const ok = this.adapter.performBackgroundAction
+            ? await this.adapter.performBackgroundAction({
+                nodeId: action.targetNodeId,
+                role: resolvedEl?.role,
+                title: action.targetLabel ?? resolvedEl?.title,
+                actionKind: 'type',
+                text: action.text,
+              })
+            : false;
+          if (!ok) {
+            return {
+              sessionId,
+              status: 'blocked',
+              totalSteps: steps.length + 1,
+              escalations: 0,
+              steps,
+              summary: 'Background streaming type requires an accessible editable field.',
+              estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+              durationMs: Date.now() - start,
+              firstActionMs,
+            };
+          }
+        } else if (action.type === 'scroll') {
+          await this.adapter.scroll(action.deltaY ?? -120, action.deltaX ?? 0);
+        } else if (action.type === 'hotkey' && action.keys?.length && this.adapter.pressHotkey) {
+          await this.adapter.pressHotkey(action.keys);
+        } else if (action.type === 'open_app' && action.appName && this.adapter.openApp) {
+          await this.adapter.openApp(action.appName);
+        }
+      } else if (action.type === 'click' || action.type === 'double_click' || action.type === 'right_click') {
+        await this.adapter.click(
+          action.x ?? 0,
+          action.y ?? 0,
+          action.type === 'right_click' ? 'right' : 'left',
+          action.type === 'double_click' ? 2 : 1,
+          300,
+        );
+      } else if (action.type === 'type' && action.text) {
+        await this.adapter.typeText(action.text);
+      } else if (action.type === 'scroll') {
+        await this.adapter.scroll(action.deltaY ?? -120, action.deltaX ?? 0);
+      } else if (action.type === 'hotkey' && action.keys?.length && this.adapter.pressHotkey) {
+        await this.adapter.pressHotkey(action.keys);
+      } else if (action.type === 'open_app' && action.appName && this.adapter.openApp) {
+        await this.adapter.openApp(action.appName);
+      }
+
+      const actMs = Date.now() - tAct0;
+      const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs };
+      this.logTrace(sessionId, initialCtx, action, safety, Date.now() - stepStart, 'ok', undefined, mode, timings);
+      steps.push({
+        sessionId,
+        status: 'completed',
+        tierUsed: action.tier,
+        actionType: action.type,
+        actionIntent: action.intent,
+        summary: `Completed (stream): ${action.intent}`,
+        safety,
+        timings,
+        estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+        durationMs: Date.now() - stepStart,
+      });
+    }
+
+    return {
+      sessionId,
+      status: 'completed',
+      totalSteps: steps.length,
+      escalations: 0,
+      steps,
+      summary: `Streaming plan finished (${steps.length} step(s)).`,
+      estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+      durationMs: Date.now() - start,
+      firstActionMs,
     };
   }
 

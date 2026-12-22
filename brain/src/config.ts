@@ -27,6 +27,7 @@ export const DEFAULT_CONFIG: LinengDiveConfig = {
   liveModel: 'gemini-2.5-flash-native-audio-preview',
   dailyBudgetUsd: 1.0,
   privacyMode: 'hybrid',
+  livePrivateApp: process.env.LINENGDIVE_LIVE_PRIVATE_APP || '',
   safetyDecider: (process.env.LINENGDIVE_DECIDER as LinengDiveConfig['safetyDecider']) || 'off',
   safetyDeciderBaseUrl: process.env.LINENGDIVE_DECIDER_URL || 'http://127.0.0.1:11434/v1',
   safetyDeciderModel: process.env.LINENGDIVE_DECIDER_MODEL || 'qwen2.5:3b',

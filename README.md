@@ -9,20 +9,24 @@
 
 **English** | [简体中文](./README.zh-CN.md)
 
-**linengdive** (`v0.6.0`) is an open-source, cross-platform (**macOS / Windows / Linux**) dual-brain real-time desktop control and screen coaching agent built for Google Antigravity, Claude Code, Codex, Cursor, and MCP-compatible AI ecosystems.
+**linengdive** (`v0.7.0`) is an open-source, cross-platform (**macOS / Windows / Linux**) dual-brain real-time desktop control and screen coaching agent built for Google Antigravity, Claude Code, Codex, Cursor, and MCP-compatible AI ecosystems.
 
-linengdive separates its architecture into a **Native OS Companion Layer** and a **Local TypeScript Fast Brain**: `<1ms` deterministic instant commands, numbered `#1..#N` accessibility element grounding (`AXUIElement` / `UI Automation` / `AT-SPI2`), zero-cursor-takeover `background` execution, on-device offline speech dictation, deterministic + semantic safety gates, and guarded input synthesis execute locally in milliseconds — handing code and shell engineering tasks back to the host agent (`L0_DIRECT`) so main context stays lean and latency minimal.
+linengdive separates its architecture into a **Native OS Companion Layer** and a **Local TypeScript Fast Brain**: `<1ms` deterministic instant commands, numbered `#1..#N` accessibility element grounding (`AXUIElement` / `UI Automation` / `AT-SPI2`), line-by-line NDJSON streaming action dispatch, zero-cursor-takeover `background` execution, on-device offline speech dictation across all 3 OSes, deterministic + semantic safety gates, and guarded input synthesis execute locally in milliseconds — handing code and shell engineering tasks back to the host agent (`L0_DIRECT`) so main context stays lean and latency minimal.
 
 linengdive is **provider-agnostic**, supporting the **native Anthropic Claude Messages API**, **Google Gemini API**, **OpenAI-compatible endpoints (including local Ollama)**, and zero-extra-API-key **warm streaming subscription CLIs** (`claude`, `agy`, `gemini`, `codex`).
 
-> **What's New in `v0.6.0`**: Zero-pointer-takeover **`background` mode** (`AXPress` / UIA `InvokePattern` / AT-SPI2 `doAction`) · **`<1ms` Zero-LLM Instant Fast-Path** (`instant.ts`) · **`#1..#N` Element Table + Set-of-Marks index snapping** · **Zero-key on-device offline speech dictation** (macOS `SFSpeechRecognizer` & Windows `System.Speech`) · Pluggable secondary zero-pixel AI **`SafetyDecider`** (`off | ollama | provider`) · Per-phase latency waterfall **`linengdive replay` CLI** · **Obsidian Telemetry Dark/Light UI Redesign**.
+> **What's New in `v0.7.0`**: **One-line SHA-256 verified installers** (`scripts/install.sh` & `scripts/install.ps1`) · **Line-by-Line NDJSON Streaming Action Dispatch** (`streaming-planner.ts` + `executeStreamingPlan`) · **Linux On-Device Offline STT** (loopback `whisper.cpp` / `whisper-cli`) · **Live Voice Private Mode** (`livePrivateApp` single-window cropping) · **3-OS Automated CI Benchmark Suite** · Open-source governance (`SECURITY.md`, `CONTRIBUTING.md`, `llms.txt`).
 
 <p align="center">
-  <img src="./docs/assets/admin-console.png" alt="linengdive v0.6.0 Obsidian Telemetry Admin Console" width="100%" />
+  <img src="./docs/assets/linengdive-demo.svg" alt="linengdive v0.7.0 Interactive Architecture & Safety Loop Overview" width="100%" />
 </p>
 
 <p align="center">
-  <sub><em>linengdive v0.6.0 Local Bilingual Admin Console — 2×2 Bento grid featuring Subscription CLIs, 5-Mode Sandbox &amp; &lt;1ms Instant Path, Safety Gates &amp; Blacklist, and Phase Waterfall Telemetry (Dark / Light toggle included).</em></sub>
+  <img src="./docs/assets/admin-console.png" alt="linengdive v0.7.0 Obsidian Telemetry Admin Console" width="100%" />
+</p>
+
+<p align="center">
+  <sub><em>linengdive v0.7.0 Local Bilingual Admin Console — 2×2 Bento grid featuring Subscription CLIs, 5-Mode Sandbox &amp; &lt;1ms Instant Path, Safety Gates, Live Private Mode &amp; Blacklist, and Phase Waterfall Telemetry (Dark / Light toggle included).</em></sub>
 </p>
 
 ## Interface preview
@@ -125,9 +129,9 @@ Unambiguous single-step navigation intents execute deterministically in `<1ms` (
 
 | Operating System | Native Backend | Accessibility & `background` Mode | Voice (Offline + Live) | Privacy Capture & Safety Gates | Credential Store | Release Bundle |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` lock | `AXUIElement` + `AXPress` / `kAXValueAttribute` (masks `AXSecureTextField`) | **On-Device Offline** (`SFSpeechRecognizer`) + **16k/24k Full-Duplex Live Voice** | `ScreenCaptureKit` (excludes blacklist & own HUD) + SwiftUI `Confirm` + `300ms Calm` | **macOS Keychain** (multi-slot) | `linengdive-0.6.0-arm64.dmg` |
-| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter` (warm persistent PowerShell STA worker + Win32 `User32`) | **UI Automation** + `InvokePattern` / `TogglePattern` / `ValuePattern` (masks `IsPassword`) | **On-Device Offline** (`.NET System.Speech`) | `.NET System.Drawing` + blacklist + top-most **WinForms `Confirm`** + `GetCursorPos` 300ms Calm | **Windows DPAPI** (`ProtectedData`, multi-slot) | `linengdive-0.6.0-win-x64.zip` |
-| **Linux (X11 / Wayland)** | `LinuxNativeAdapter` (`xdotool` / `ydotool` / `wtype` + `wl-copy` / `xclip` CJK paste) | **AT-SPI2** (`pyatspi` `queryAction` / `EditableText`, masks `password text`) + `xprop` | External / Host MCP | `grim` / `scrot` / `maim` + blacklist + **`zenity` / `kdialog` Confirm** (fail-closed) + X11 300ms Calm | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.6.0-linux-x64.tar.gz` |
+| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` lock | `AXUIElement` + `AXPress` / `kAXValueAttribute` (masks `AXSecureTextField`) | **On-Device Offline** (`SFSpeechRecognizer`) + **16k/24k Full-Duplex Live Voice** | `ScreenCaptureKit` (excludes blacklist & own HUD) + SwiftUI `Confirm` + `300ms Calm` | **macOS Keychain** (multi-slot) | `linengdive-0.7.0-arm64.dmg` |
+| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter` (warm persistent PowerShell STA worker + Win32 `User32`) | **UI Automation** + `InvokePattern` / `TogglePattern` / `ValuePattern` (masks `IsPassword`) | **On-Device Offline** (`.NET System.Speech`) | `.NET System.Drawing` + blacklist + top-most **WinForms `Confirm`** + `GetCursorPos` 300ms Calm | **Windows DPAPI** (`ProtectedData`, multi-slot) | `linengdive-0.7.0-win-x64.zip` |
+| **Linux (X11 / Wayland)** | `LinuxNativeAdapter` (`xdotool` / `ydotool` / `wtype` + `wl-copy` / `xclip` CJK paste) | **AT-SPI2** (`pyatspi` `queryAction` / `EditableText`, masks `password text`) + `xprop` | **On-Device Offline** (loopback `whisper.cpp` / `whisper-cli`) | `grim` / `scrot` / `maim` + blacklist + **`zenity` / `kdialog` Confirm** (fail-closed) + X11 300ms Calm | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.7.0-linux-x64.tar.gz` |
 
 ---
 
@@ -148,18 +152,30 @@ Unambiguous single-step navigation intents execute deterministically in `<1ms` (
 
 ## Quick start
 
+### One-line SHA-256 verified install (Recommended)
+
+```bash
+# macOS (Apple Silicon) & Linux (verifies SHA256SUMS before extracting / clearing quarantine)
+curl -fsSL https://raw.githubusercontent.com/chinacxm/linengdive/main/scripts/install.sh | bash
+```
+
+```powershell
+# Windows 10 / 11 (verifies SHA256SUMS and creates a Start Menu shortcut)
+irm https://raw.githubusercontent.com/chinacxm/linengdive/main/scripts/install.ps1 | iex
+```
+
 Pre-built release bundles and `SHA256SUMS` are published on [GitHub Releases](https://github.com/chinacxm/linengdive/releases/latest) (requires **Node.js >= 22.6.0**).
 
 ### macOS (All-in-one DMG)
 
-1. Download `linengdive-0.6.0-arm64.dmg` from [Releases](https://github.com/chinacxm/linengdive/releases/latest), drag `linengdive.app` into `/Applications`, and launch it.
+1. Download `linengdive-0.7.0-arm64.dmg` from [Releases](https://github.com/chinacxm/linengdive/releases/latest), drag `linengdive.app` into `/Applications`, and launch it.
 2. First launch opens the **4-step bilingual onboarding wizard** and auto-starts the local Admin Console at `http://127.0.0.1:38420`.
 3. Enable **Accessibility**, **Screen Recording**, and (optionally) **Microphone / Speech Recognition** (for zero-key on-device offline dictation and Live Voice) under *System Settings → Privacy & Security*, then relaunch once. Press `Control + Space` anywhere to toggle the floating HUD.
 
 ### Windows 10 / 11 (Portable ZIP)
 
 ```powershell
-# 1. Extract linengdive-0.6.0-win-x64.zip and enter the folder
+# 1. Extract linengdive-0.7.0-win-x64.zip and enter the folder
 # 2. Double-click linengdive.bat, or run in PowerShell:
 .\start-linengdive.ps1
 
@@ -172,8 +188,8 @@ Automatically starts the warm Windows UI Automation worker and opens `http://127
 ### Linux X11 / Wayland (Portable Tarball)
 
 ```console
-tar -xzf linengdive-0.6.0-linux-x64.tar.gz
-cd linengdive-0.6.0-linux-x64
+tar -xzf linengdive-0.7.0-linux-x64.tar.gz
+cd linengdive-0.7.0-linux-x64
 
 # Install recommended desktop tools & secret storage (auto-detects apt / dnf / pacman)
 ./install-linux-deps.sh
@@ -347,6 +363,7 @@ linengdive/
 * **User & Technical Reference Manual**: [HELP.md](./HELP.md) (also live in bilingual mode at `http://127.0.0.1:38420/help`)
 * **Hardware Benchmark Report**: [BENCHMARKS.md](./BENCHMARKS.md)
 * **Antigravity Skill & Routing Rules**: [plugin/skills/desktop-control/SKILL.md](./plugin/skills/desktop-control/SKILL.md) · [plugin/rules/AGENTS.md](./plugin/rules/AGENTS.md)
+* **Security Policy & Governance**: [SECURITY.md](./SECURITY.md) · [CONTRIBUTING.md](./CONTRIBUTING.md) · [llms.txt](./llms.txt)
 * **Downloads & Checksums**: [GitHub Releases](https://github.com/chinacxm/linengdive/releases)
 
 ---

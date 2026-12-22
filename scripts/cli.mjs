@@ -204,6 +204,7 @@ function inspectPlatformNative() {
     notifySend: Boolean(resolveBinary('notify-send')),
     secretTool: Boolean(resolveBinary('secret-tool')),
     python3: Boolean(resolveBinary('python3')),
+    whisperCli: Boolean(resolveBinary('whisper-cli') || resolveBinary('whisper-cpp') || resolveBinary('whisper')),
   };
   return {
     adapterBackend: `linux-${sessionType}`,

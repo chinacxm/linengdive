@@ -4,6 +4,7 @@ export * from './config.ts';
 export * from './safety-guard.ts';
 export * from './safety-decider.ts';
 export * from './instant.ts';
+export * from './streaming-planner.ts';
 export * from './replay.ts';
 export * from './cost-tracker.ts';
 export * from './frame-diff.ts';

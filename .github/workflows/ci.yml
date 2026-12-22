@@ -23,8 +23,10 @@ jobs:
         run: npm test
       - name: Validate Antigravity plugin manifests
         run: npm run check:plugin
-      - name: Verify CLI doctor --json (Linux)
-        run: npm run doctor -- --json
+      - name: Verify CLI doctor --json & installer dry-run (Linux)
+        run: npm run doctor -- --json && bash scripts/install.sh --dry-run
+      - name: Run cross-platform Fast Brain benchmark (Linux)
+        run: npm run bench -- --brain-only
       - name: Build Linux portable release bundle
         run: npm run package:linux
 
@@ -44,8 +46,12 @@ jobs:
         run: npm test
       - name: Validate Antigravity plugin manifests
         run: npm run check:plugin
-      - name: Verify CLI doctor --json (Windows)
-        run: npm run doctor -- --json
+      - name: Verify CLI doctor --json & installer dry-run (Windows)
+        run: |
+          npm run doctor -- --json
+          powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -DryRun
+      - name: Run cross-platform Fast Brain benchmark (Windows)
+        run: npm run bench -- --brain-only
       - name: Build Windows portable ZIP release bundle
         run: npm run package:windows
 
@@ -67,5 +73,7 @@ jobs:
         run: swift test --package-path native
       - name: Run Fast Brain & Safety Hook tests (macOS)
         run: npm test
-      - name: Verify CLI doctor --json (macOS)
-        run: npm run doctor -- --json
+      - name: Verify CLI doctor --json & installer dry-run (macOS)
+        run: npm run doctor -- --json && bash scripts/install.sh --dry-run
+      - name: Run Fast Brain benchmark (macOS)
+        run: npm run bench -- --brain-only
