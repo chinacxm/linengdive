@@ -257,6 +257,14 @@ export function createDaemonController(
       const result = await engine.executeGoalLoop(goal, { mode });
 
       if (result.status === 'escalate_antigravity') {
+        if (mode === 'dry-run' || mode === 'guide') {
+          await ipc.updateHUD(
+            'idle',
+            `[${mode === 'dry-run' ? '演练' : '指导'}] 检测到工程任务，拟转交 Antigravity（未实际调用外部工具）`,
+            result.estimatedUsd,
+          );
+          return;
+        }
         await ipc.updateHUD('thinking', '检测到工程任务，转交 Antigravity…');
         const handed = await handoffToAntigravity(goal);
         await ipc.updateHUD(

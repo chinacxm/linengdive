@@ -267,8 +267,13 @@ export class LinengDiveEngine {
         continue;
       }
 
-      // No state change detected after an act step -> attempt self-healing escalation
-      if (res.tierUsed === 'L1_AX_SEMANTIC' && l1FailedCount < maxRetries) {
+      // No state change detected after an act step -> only escalate to L2 visual check when hybrid mode is enabled
+      // (prevents blind duplicate L1 clicks in ax_only mode where visual escalation cannot run).
+      if (
+        this.config.privacyMode === 'hybrid' &&
+        res.tierUsed === 'L1_AX_SEMANTIC' &&
+        l1FailedCount < maxRetries
+      ) {
         l1FailedCount += 1;
         escalations += 1;
         forceVisual = true;
@@ -282,7 +287,7 @@ export class LinengDiveEngine {
         totalSteps: steps.length,
         escalations,
         steps,
-        summary: res.summary,
+        summary: `[unverified] No UI state change detected after ${steps.length} step(s): ${res.summary}`,
         estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
         durationMs: Date.now() - start,
       };
@@ -556,11 +561,29 @@ export class LinengDiveEngine {
           action.type === 'hotkey')
       ) {
         const freshCtx = await this.adapter.getContext().catch(() => null);
-        if (freshCtx && envelope.bundleId && freshCtx.bundleId && freshCtx.bundleId !== envelope.bundleId) {
-          const fenceMsg = `Aborted (stale_envelope_app_changed): active app changed from ${envelope.bundleId} to ${freshCtx.bundleId}`;
+        const appChanged = Boolean(
+          freshCtx && envelope.bundleId && freshCtx.bundleId && freshCtx.bundleId !== envelope.bundleId,
+        );
+        const windowChanged = Boolean(
+          freshCtx &&
+            !appChanged &&
+            envelope.windowTitle &&
+            freshCtx.windowTitle &&
+            freshCtx.windowTitle !== envelope.windowTitle,
+        );
+        if (appChanged || windowChanged) {
+          const fenceReason = appChanged ? 'stale_envelope_app_changed' : 'stale_envelope_window_changed';
+          const fenceMsg = appChanged
+            ? `Aborted (${fenceReason}): active app changed from ${envelope.bundleId} to ${freshCtx!.bundleId}`
+            : `Aborted (${fenceReason}): active window changed from "${envelope.windowTitle}" to "${freshCtx!.windowTitle}"`;
           const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
-          this.logTrace(sessionId, freshCtx, action, safety, Date.now() - start, 'aborted', fenceMsg, mode, timings);
-          await this.adapter.updateHUD('stopped', `目标应用已切换 (${envelope.bundleId} → ${freshCtx.bundleId})，已中止防误点`);
+          this.logTrace(sessionId, freshCtx!, action, safety, Date.now() - start, 'aborted', fenceMsg, mode, timings);
+          await this.adapter.updateHUD(
+            'stopped',
+            appChanged
+              ? `目标应用已切换 (${envelope.bundleId} → ${freshCtx!.bundleId})，已中止防误点`
+              : `目标窗口已切换 (${envelope.windowTitle} → ${freshCtx!.windowTitle})，已中止防误点`,
+          );
           return {
             sessionId,
             status: 'aborted',
@@ -696,8 +719,28 @@ export class LinengDiveEngine {
           }
         }
       } else if (action.type === 'click' || action.type === 'double_click' || action.type === 'right_click') {
-        const x = action.x ?? 0;
-        const y = action.y ?? 0;
+        if (
+          typeof action.x !== 'number' ||
+          typeof action.y !== 'number' ||
+          !Number.isFinite(action.x) ||
+          !Number.isFinite(action.y)
+        ) {
+          const coordErr = 'Refused click without valid resolved target coordinates (never falls back to 0,0).';
+          const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
+          this.logTrace(sessionId, context, action, safety, Date.now() - start, 'blocked', coordErr, mode, timings);
+          return {
+            sessionId,
+            status: 'blocked',
+            tierUsed: action.tier,
+            summary: coordErr,
+            safety,
+            timings,
+            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+            durationMs: Date.now() - start,
+          };
+        }
+        const x = action.x;
+        const y = action.y;
         if (this.config.virtualCursorEnabled !== false) {
           await this.adapter.drawOverlay({ kind: 'cursor', toX: x, toY: y, label: action.intent });
         }
@@ -1116,9 +1159,27 @@ export class LinengDiveEngine {
           await this.adapter.openApp(action.appName);
         }
       } else if (action.type === 'click' || action.type === 'double_click' || action.type === 'right_click') {
+        if (
+          typeof action.x !== 'number' ||
+          typeof action.y !== 'number' ||
+          !Number.isFinite(action.x) ||
+          !Number.isFinite(action.y)
+        ) {
+          return {
+            sessionId,
+            status: 'blocked',
+            totalSteps: steps.length,
+            escalations: 0,
+            steps,
+            summary: 'Refused streaming click without valid resolved target coordinates (never falls back to 0,0).',
+            estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+            durationMs: Date.now() - start,
+            firstActionMs,
+          };
+        }
         await this.adapter.click(
-          action.x ?? 0,
-          action.y ?? 0,
+          action.x,
+          action.y,
           action.type === 'right_click' ? 'right' : 'left',
           action.type === 'double_click' ? 2 : 1,
           300,
@@ -1174,6 +1235,10 @@ export class LinengDiveEngine {
     mode?: ExecutionMode,
     timings?: StepPhaseTimings,
   ): void {
+    const sanitizedAction: DesktopAction =
+      typeof action.text === 'string' && action.text.length > 0
+        ? { ...action, text: `[REDACTED_INPUT len=${action.text.length}]` }
+        : action;
     this.traces.append({
       id: `tr_${crypto.randomBytes(4).toString('hex')}`,
       sessionId,
@@ -1183,7 +1248,7 @@ export class LinengDiveEngine {
       windowTitle: context.windowTitle,
       tier: action.tier,
       mode,
-      action,
+      action: sanitizedAction,
       safety,
       durationMs,
       timings,

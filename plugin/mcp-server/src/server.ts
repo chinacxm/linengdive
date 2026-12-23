@@ -12,6 +12,18 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DASHBOARD_URI = 'ui://linengdive/dashboard.html';
 const DASHBOARD_HTML_PATH = path.resolve(__dirname, '../../mcp-app/dashboard.html');
+const PACKAGE_JSON_PATH = path.resolve(__dirname, '../../../package.json');
+
+function resolvePackageVersion(): string {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, 'utf8')) as { version?: string };
+    return pkg.version || '0.8.0';
+  } catch {
+    return '0.8.0';
+  }
+}
+
+const SERVER_VERSION = resolvePackageVersion();
 
 const config = loadConfig();
 const ipc = createPlatformAdapter(config);
@@ -281,7 +293,7 @@ rl.on('line', async (line) => {
           tools: {},
           resources: {},
         },
-        serverInfo: { name: 'linengdive-desktop', version: '0.1.0' },
+        serverInfo: { name: 'linengdive-desktop', version: SERVER_VERSION },
       },
     });
     return;

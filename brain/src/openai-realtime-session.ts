@@ -45,7 +45,10 @@ const REALTIME_TOOLS = [
 ];
 
 export function resolveOpenAIRealtimeUrl(config: Pick<LinengDiveConfig, 'apiBaseUrl' | 'liveModel'>): string {
-  const model = encodeURIComponent(config.liveModel || 'gpt-4o-realtime-preview');
+  const rawModel = (config.liveModel || '').trim();
+  const effectiveModel =
+    !rawModel || /^gemini[-_]/i.test(rawModel) ? 'gpt-4o-realtime-preview' : rawModel;
+  const model = encodeURIComponent(effectiveModel);
   const rawBase = (config.apiBaseUrl ?? '').trim();
   if (!rawBase) {
     return `${DEFAULT_OPENAI_REALTIME_URL}?model=${model}`;

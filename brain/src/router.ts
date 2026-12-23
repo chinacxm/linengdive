@@ -147,8 +147,12 @@ export function findBestAXNode(nodes: AXNode[], query: string): AXNode | null {
     else if (hay.includes(q)) score = 45;
     else {
       const tokens = q.split(/\s+/).filter(Boolean);
-      const hits = tokens.filter((t) => hay.includes(t)).length;
-      if (hits > 0) score = Math.round((hits / tokens.length) * 40);
+      if (tokens.length > 0) {
+        const hits = tokens.filter((t) => hay.includes(t)).length;
+        // Require all query tokens to match so partial overlap like "Save as PDF" -> "Save"
+        // is never treated as an exact target click match.
+        if (hits === tokens.length) score = 40;
+      }
     }
     if (score > 0 && (!best || score > best.score)) {
       best = { node, score };
