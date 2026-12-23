@@ -196,22 +196,25 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
   }
 
   if (name === 'desktop_replay_skill') {
-    const skill = engine.recorder.getSkill(String(args.idOrName ?? ''));
-    if (!skill) {
+    const params =
+      args.params && typeof args.params === 'object'
+        ? (args.params as Record<string, string>)
+        : {};
+    const mode =
+      args.mode === 'dry-run' || args.mode === 'guide' || args.mode === 'background'
+        ? args.mode
+        : 'act';
+    const replay = await engine.replaySkill(String(args.idOrName ?? ''), params, { mode });
+    if (!replay.found || replay.status === 'missing_param') {
       return {
         isError: true,
-        content: [{ type: 'text', text: `Skill not found: ${args.idOrName}` }],
+        content: [{ type: 'text', text: replay.summary }],
+        structuredContent: replay,
       };
     }
-    const results = [];
-    for (const step of skill.steps) {
-      const stepRes = await engine.executeGoal(step.titleTemplate, { mode: 'act' });
-      results.push({ order: step.order, status: stepRes.status, summary: stepRes.summary });
-      if (stepRes.status !== 'completed') break;
-    }
     return {
-      content: [{ type: 'text', text: `Replayed skill "${skill.name}" (${results.length}/${skill.steps.length} steps).` }],
-      structuredContent: { skill: skill.name, results },
+      content: [{ type: 'text', text: `[${replay.status}] ${replay.summary}` }],
+      structuredContent: replay,
     };
   }
 

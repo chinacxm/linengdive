@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { CostSummary, CostUsage, GroundingTier } from './types.ts';
 
 export interface TokenRate {
@@ -39,12 +41,71 @@ export function resolveModelRate(tier: GroundingTier, modelName?: string): Token
   return TIER_RATES[tier];
 }
 
+function todayDateKey(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export class CostTracker {
   private dailyBudgetUsd: number;
-  private readonly entries: CostUsage[] = [];
+  private readonly persistPath?: string;
+  private dateKey: string;
+  private entries: CostUsage[] = [];
 
-  constructor(dailyBudgetUsd: number = 1.0) {
+  constructor(dailyBudgetUsd: number = 1.0, opts: { dataDir?: string } = {}) {
     this.dailyBudgetUsd = dailyBudgetUsd;
+    this.dateKey = todayDateKey();
+    if (opts.dataDir) {
+      fs.mkdirSync(opts.dataDir, { recursive: true });
+      this.persistPath = path.join(opts.dataDir, 'cost-daily.json');
+      this.loadFromDisk();
+    }
+  }
+
+  private ensureTodayAndLoad(): void {
+    const today = todayDateKey();
+    if (this.dateKey !== today) {
+      this.dateKey = today;
+      this.entries = [];
+    }
+    if (this.persistPath) {
+      this.loadFromDisk();
+    }
+  }
+
+  private loadFromDisk(): void {
+    if (!this.persistPath || !fs.existsSync(this.persistPath)) return;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.persistPath, 'utf8')) as {
+        date?: string;
+        entries?: CostUsage[];
+      };
+      const today = todayDateKey();
+      if (parsed.date === today && Array.isArray(parsed.entries)) {
+        this.dateKey = today;
+        this.entries = parsed.entries;
+      } else {
+        this.dateKey = today;
+        this.entries = [];
+      }
+    } catch {
+      // keep in-memory state if disk file is temporarily unreadable
+    }
+  }
+
+  private saveToDisk(): void {
+    if (!this.persistPath) return;
+    try {
+      fs.writeFileSync(
+        this.persistPath,
+        JSON.stringify({ date: this.dateKey, entries: this.entries }),
+        { encoding: 'utf8', mode: 0o600 },
+      );
+    } catch {
+      // best-effort persistence
+    }
   }
 
   setDailyBudget(dailyBudgetUsd: number): void {
@@ -54,6 +115,7 @@ export class CostTracker {
   }
 
   record(tier: GroundingTier, inputTokens: number, outputTokens: number, modelName?: string): CostUsage {
+    this.ensureTodayAndLoad();
     const rate = resolveModelRate(tier, modelName);
     const estimatedUsd =
       (Math.max(0, inputTokens) / 1_000_000) * rate.inputPerM +
@@ -67,10 +129,12 @@ export class CostTracker {
       timestamp: new Date().toISOString(),
     };
     this.entries.push(usage);
+    this.saveToDisk();
     return usage;
   }
 
   getSummary(): CostSummary {
+    this.ensureTodayAndLoad();
     const byTier: CostSummary['byTier'] = {
       L0_DIRECT: { calls: 0, inputTokens: 0, outputTokens: 0, estimatedUsd: 0 },
       L1_AX_SEMANTIC: { calls: 0, inputTokens: 0, outputTokens: 0, estimatedUsd: 0 },

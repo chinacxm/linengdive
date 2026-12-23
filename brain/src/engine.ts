@@ -116,7 +116,7 @@ export class LinengDiveEngine {
     this.config = config;
     this.adapter = adapter;
     this.safetyGuard = new SafetyGuard(config);
-    this.costTracker = new CostTracker(config.dailyBudgetUsd);
+    this.costTracker = new CostTracker(config.dailyBudgetUsd, { dataDir: config.dataDir });
     this.router = new HybridRouter(config);
     this.gemini = new GeminiClient(config);
     this.provider = new UnifiedModelProvider(config);
@@ -1221,6 +1221,139 @@ export class LinengDiveEngine {
       estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
       durationMs: Date.now() - start,
       firstActionMs,
+    };
+  }
+
+  async replaySkill(
+    idOrName: string,
+    params: Record<string, string> = {},
+    opts: { mode?: ExecutionMode } = {},
+  ): Promise<{
+    found: boolean;
+    skill?: string;
+    status: 'completed' | 'missing_param' | 'blocked' | 'needs_confirmation' | 'aborted' | 'error';
+    summary: string;
+    steps: GoalExecutionResult[];
+  }> {
+    const skill = this.recorder.getSkill(idOrName);
+    if (!skill) {
+      return { found: false, status: 'error', summary: `Skill not found: ${idOrName}`, steps: [] };
+    }
+    for (const required of skill.parameters) {
+      if (params[required] === undefined || params[required] === '') {
+        return {
+          found: true,
+          skill: skill.name,
+          status: 'missing_param',
+          summary: `Missing required skill parameter: ${required}`,
+          steps: [],
+        };
+      }
+    }
+
+    const mode = opts.mode ?? 'act';
+    const steps: GoalExecutionResult[] = [];
+    for (const step of skill.steps) {
+      if (step.actionType === 'type' && step.textParam) {
+        const text = step.textParam.replace(/\$\{([a-zA-Z0-9_]+)\}/g, (_m, k: string) => String(params[k] ?? ''));
+        const res = await this.executeStreamingPlan(
+          step.titleTemplate || `type ${step.order}`,
+          (async function* () {
+            yield `${JSON.stringify({
+              type: 'type',
+              tier: 'L0_DIRECT',
+              text,
+              targetLabel: step.titleTemplate || undefined,
+              intent: `Replay step ${step.order}: type into ${step.titleTemplate || 'focused field'}`,
+              confidence: 1,
+            })}\n`;
+          })(),
+          { mode },
+        );
+        const mapped: GoalExecutionResult = res.steps[0] ?? {
+          sessionId: res.sessionId,
+          status: res.status === 'max_steps' ? 'error' : res.status,
+          tierUsed: 'L0_DIRECT',
+          summary: res.summary,
+          estimatedUsd: res.estimatedUsd,
+          durationMs: res.durationMs,
+        };
+        steps.push(mapped);
+        if (mapped.status !== 'completed') {
+          return {
+            found: true,
+            skill: skill.name,
+            status: mapped.status === 'escalate_antigravity' ? 'error' : mapped.status,
+            summary: mapped.summary,
+            steps,
+          };
+        }
+        continue;
+      }
+
+      const r = await this.executeGoal(step.titleTemplate, { mode });
+      if (r.status !== 'completed' && step.fallbackNormalizedCoord) {
+        const ctx = await this.adapter.getContext().catch(() => null);
+        const nx = step.fallbackNormalizedCoord.x;
+        const ny = step.fallbackNormalizedCoord.y;
+        if (ctx && Number.isFinite(nx) && Number.isFinite(ny) && nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
+          const fx = Math.round(nx * ctx.displayWidth);
+          const fy = Math.round(ny * ctx.displayHeight);
+          const fbRes = await this.executeStreamingPlan(
+            step.titleTemplate || `click ${step.order}`,
+            (async function* () {
+              yield `${JSON.stringify({
+                type: 'click',
+                tier: 'L1_AX_SEMANTIC',
+                x: fx,
+                y: fy,
+                targetLabel: step.titleTemplate || undefined,
+                intent: `Replay fallback step ${step.order}: ${step.titleTemplate}`,
+                confidence: 0.7,
+              })}\n`;
+            })(),
+            { mode },
+          );
+          const mappedFb: GoalExecutionResult = fbRes.steps[0] ?? {
+            sessionId: fbRes.sessionId,
+            status: fbRes.status === 'max_steps' ? 'error' : fbRes.status,
+            tierUsed: 'L1_AX_SEMANTIC',
+            summary: fbRes.summary,
+            estimatedUsd: fbRes.estimatedUsd,
+            durationMs: fbRes.durationMs,
+          };
+          steps.push(mappedFb);
+          if (mappedFb.status !== 'completed') {
+            return {
+              found: true,
+              skill: skill.name,
+              status: mappedFb.status === 'escalate_antigravity' ? 'error' : mappedFb.status,
+              summary: mappedFb.summary,
+              steps,
+            };
+          }
+          continue;
+        }
+      }
+
+      steps.push(r);
+      if (r.status !== 'completed') {
+        return {
+          found: true,
+          skill: skill.name,
+          status: r.status === 'escalate_antigravity' ? 'error' : r.status,
+          summary: r.summary,
+          steps,
+        };
+      }
+    }
+
+    return {
+      found: true,
+      skill: skill.name,
+      status: 'completed',
+      summary: `Replayed ${skill.name} (${steps.length}/${skill.steps.length})`,
+      steps,
     };
   }
 

@@ -362,18 +362,20 @@ export async function startAdminServer(
 
       if (method === 'POST' && url === '/api/skills/replay') {
         const body = await readJsonBody(req);
-        const skill = engine.recorder.getSkill(String(body.idOrName ?? ''));
-        if (!skill) {
-          sendJson(res, 404, { error: 'Skill not found' });
+        const params =
+          body.params && typeof body.params === 'object'
+            ? (body.params as Record<string, string>)
+            : {};
+        const mode =
+          body.mode === 'dry-run' || body.mode === 'guide' || body.mode === 'background'
+            ? body.mode
+            : 'act';
+        const resReplay = await engine.replaySkill(String(body.idOrName ?? ''), params, { mode });
+        if (!resReplay.found) {
+          sendJson(res, 404, { error: resReplay.summary });
           return;
         }
-        const steps = [];
-        for (const step of skill.steps) {
-          const r = await engine.executeGoal(step.titleTemplate, { mode: 'act' });
-          steps.push(r);
-          if (r.status !== 'completed') break;
-        }
-        sendJson(res, 200, { summary: `Replayed ${skill.name} (${steps.length}/${skill.steps.length})`, steps });
+        sendJson(res, resReplay.status === 'missing_param' ? 400 : 200, resReplay);
         return;
       }
 

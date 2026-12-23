@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  CostTracker,
   DEFAULT_CONFIG,
   LinengDiveEngine,
   TraceStore,
@@ -11,7 +12,6 @@ import {
   findBestAXNode,
   resolveOpenAIRealtimeUrl,
   type DesktopContext,
-  type NativeAdapter,
 } from '../src/index.ts';
 
 function makeTempDir(): string {
@@ -223,6 +223,72 @@ test('Audit Fix: TraceStore enforces disk retention cap on traces.jsonl', () => 
       store.list(10).map((e) => e.id),
       ['tr_6', 'tr_5', 'tr_4'],
     );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Audit Fix: CostTracker persists daily spend across instances and resets on date rollover', () => {
+  const dir = makeTempDir();
+  try {
+    const t1 = new CostTracker(0.05, { dataDir: dir });
+    t1.record('L2_VISUAL_CU', 100_000, 10_000, 'gemini-2.5-flash');
+    const spent1 = t1.getSummary().totalEstimatedUsd;
+    assert.ok(spent1 > 0);
+
+    // Second instance (e.g. MCP server or restarted daemon) loads the exact same daily spend
+    const t2 = new CostTracker(0.05, { dataDir: dir });
+    assert.equal(t2.getSummary().totalEstimatedUsd, spent1);
+
+    // Stale yesterday file resets cleanly to 0
+    fs.writeFileSync(
+      path.join(dir, 'cost-daily.json'),
+      JSON.stringify({ date: '1999-01-01', entries: [{ tier: 'L2_VISUAL_CU', inputTokens: 1, outputTokens: 1, estimatedUsd: 99, timestamp: '1999-01-01T00:00:00Z' }] }),
+      'utf8',
+    );
+    assert.equal(t2.getSummary().totalEstimatedUsd, 0);
+    assert.equal(t2.getSummary().budgetExceeded, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Audit Fix: engine.replaySkill substitutes ${param} variables and rejects missing required params', async () => {
+  const dir = makeTempDir();
+  try {
+    const { adapter, typed, clicks } = makeMockAdapter(async () => makeCtx());
+    const engine = new LinengDiveEngine(
+      { ...DEFAULT_CONFIG, dataDir: dir, provider: 'demo', privacyMode: 'ax_only', highRiskConfirm: false },
+      adapter,
+    );
+    engine.recorder.startRecording('Notes', 'com.apple.Notes');
+    engine.recorder.recordEvent({
+      role: 'AXTextField',
+      title: 'Body',
+      actionType: 'type',
+      text: 'placeholder',
+      displayWidth: 1440,
+      displayHeight: 900,
+    });
+    engine.recorder.recordEvent({
+      role: 'AXButton',
+      title: 'Save',
+      actionType: 'click',
+      x: 240,
+      y: 136,
+      displayWidth: 1440,
+      displayHeight: 900,
+    });
+    const skill = engine.recorder.stopAndCompile('save-note', 'Type body and save');
+
+    const missing = await engine.replaySkill(skill.id, {}, { mode: 'act' });
+    assert.equal(missing.status, 'missing_param');
+    assert.equal(typed.length, 0);
+
+    const ok = await engine.replaySkill(skill.id, { input_1: 'hello v0.8.2' }, { mode: 'act' });
+    assert.equal(ok.status, 'completed');
+    assert.deepEqual(typed, ['hello v0.8.2']);
+    assert.equal(clicks.length, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
