@@ -25,6 +25,7 @@ import {
 } from './router.ts';
 import { SafetyDecider } from './safety-decider.ts';
 import { SafetyGuard } from './safety-guard.ts';
+import { ScreenMemoryStore } from './screen-memory.ts';
 import { streamActionsFromTextChunks } from './streaming-planner.ts';
 import { TraceStore } from './trace-store.ts';
 
@@ -106,6 +107,7 @@ export class LinengDiveEngine {
   readonly appNotes: AppNotesStore;
   readonly recorder: SkillRecorder;
   readonly traces: TraceStore;
+  readonly screenMemory: ScreenMemoryStore;
   readonly frameDiff = new FrameDiffDetector();
 
   private aborted = false;
@@ -122,6 +124,7 @@ export class LinengDiveEngine {
     this.appNotes = new AppNotesStore(config.dataDir);
     this.recorder = new SkillRecorder(config.dataDir);
     this.traces = new TraceStore(config.dataDir);
+    this.screenMemory = new ScreenMemoryStore(config.dataDir);
   }
 
   abort(reason = 'external_stop'): void {
@@ -311,6 +314,14 @@ export class LinengDiveEngine {
       await this.adapter.resetAbort();
       const context = await this.adapter.getContext();
       const observeMs = Date.now() - tObserve0;
+
+      // Opt-in local redacted time-window memory (never records blacklisted apps or screenshots)
+      if (this.config.screenMemoryEnabled) {
+        this.screenMemory.record(context, {
+          enabled: true,
+          blacklist: this.config.appBlacklist,
+        });
+      }
 
       const envelope: ObservationEnvelope = {
         bundleId: context.bundleId,
@@ -622,6 +633,11 @@ export class LinengDiveEngine {
               durationMs: Date.now() - start,
             };
           }
+          if (this.config.virtualCursorEnabled !== false && (action.x !== undefined || resolvedEl?.frame)) {
+            const vx = action.x ?? Math.round((resolvedEl!.frame.x) + resolvedEl!.frame.width / 2);
+            const vy = action.y ?? Math.round((resolvedEl!.frame.y) + resolvedEl!.frame.height / 2);
+            await this.adapter.drawOverlay({ kind: 'cursor', toX: vx, toY: vy, label: action.targetLabel ?? action.intent });
+          }
           await this.adapter.updateHUD('acting', `[后台免抢鼠标] ${action.intent}`, this.costTracker.getSummary().totalEstimatedUsd);
         } else if (action.type === 'type' && action.text) {
           const ok = this.adapter.performBackgroundAction
@@ -682,7 +698,9 @@ export class LinengDiveEngine {
       } else if (action.type === 'click' || action.type === 'double_click' || action.type === 'right_click') {
         const x = action.x ?? 0;
         const y = action.y ?? 0;
-        await this.adapter.drawOverlay({ kind: 'cursor', toX: x, toY: y, label: action.intent });
+        if (this.config.virtualCursorEnabled !== false) {
+          await this.adapter.drawOverlay({ kind: 'cursor', toX: x, toY: y, label: action.intent });
+        }
         await this.adapter.updateHUD('acting', action.intent, this.costTracker.getSummary().totalEstimatedUsd);
         await this.adapter.click(
           x,

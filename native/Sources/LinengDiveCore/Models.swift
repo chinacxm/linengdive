@@ -214,16 +214,46 @@ public struct PermissionStatusDTO: Codable, Sendable {
 }
 
 public struct OverlayAnnotationDTO: Codable, Sendable {
-    public let kind: String // "highlight" | "arrow" | "badge" | "cursor" | "clear"
+    public let kind: String // "highlight" | "arrow" | "badge" | "cursor" | "caption" | "clear"
     public let rect: RectDTO?
     public let fromX: Double?
     public let fromY: Double?
     public let toX: Double?
     public let toY: Double?
     public let label: String?
+    public let captionText: String?
+    public let captionSubtext: String?
     public let stepNumber: Int?
     public let colorHex: String?
     public let durationMs: Double?
+
+    public init(
+        kind: String,
+        rect: RectDTO? = nil,
+        fromX: Double? = nil,
+        fromY: Double? = nil,
+        toX: Double? = nil,
+        toY: Double? = nil,
+        label: String? = nil,
+        captionText: String? = nil,
+        captionSubtext: String? = nil,
+        stepNumber: Int? = nil,
+        colorHex: String? = nil,
+        durationMs: Double? = nil
+    ) {
+        self.kind = kind
+        self.rect = rect
+        self.fromX = fromX
+        self.fromY = fromY
+        self.toX = toX
+        self.toY = toY
+        self.label = label
+        self.captionText = captionText
+        self.captionSubtext = captionSubtext
+        self.stepNumber = stepNumber
+        self.colorHex = colorHex
+        self.durationMs = durationMs
+    }
 }
 
 public enum HUDState: String, Codable, Sendable {

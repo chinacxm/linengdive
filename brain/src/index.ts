@@ -21,3 +21,5 @@ export * from './platform-adapter.ts';
 export * from './engine.ts';
 export * from './daemon.ts';
 export * from './live-session.ts';
+export * from './openai-realtime-session.ts';
+export * from './screen-memory.ts';

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>linengdive 本地后台配置中心 · v0.7.0</title>
+  <title>linengdive 本地后台配置中心 · v0.8.0</title>
   <script>
     (function () {
       try {
@@ -588,7 +588,7 @@
         <div>
           <h1>
             <span>linengdive</span>
-            <span class="ver-pill mono">v0.7.0</span>
+            <span class="ver-pill mono">v0.8.0</span>
           </h1>
           <div class="sub">
             <span data-i18n="subtitle">跨平台双脑桌面操控 · macOS / Windows / Linux · </span>
@@ -762,6 +762,21 @@
           <label for="appNotesEnabled" style="margin:0;color:var(--fg);cursor:pointer;" data-i18n="chkNotes">启用 Per-App Notes（仅对当前前台应用注入）</label>
           <input id="appNotesEnabled" type="checkbox" />
         </div>
+
+        <div class="switch-row">
+          <label for="virtualCursorEnabled" style="margin:0;color:var(--fg);cursor:pointer;">显示虚拟 AI 光标（<code>↖ AI</code> 滑行指示，不抢物理鼠标）</label>
+          <input id="virtualCursorEnabled" type="checkbox" />
+        </div>
+        <div class="switch-row">
+          <label for="screenMemoryEnabled" style="margin:0;color:var(--fg);cursor:pointer;">启用本地去敏时间窗记忆（<code>screen-memory.jsonl</code>，不存截图与密钥）</label>
+          <input id="screenMemoryEnabled" type="checkbox" />
+        </div>
+
+        <label for="liveProtocol">实时全双工语音协议（<code>Gemini Live</code> / <code>OpenAI Realtime</code>）</label>
+        <select id="liveProtocol">
+          <option value="gemini_live">gemini_live (Gemini Live BidiGenerateContent)</option>
+          <option value="openai_realtime">openai_realtime (OpenAI Realtime /v1/realtime)</option>
+        </select>
 
         <label for="livePrivateApp" data-i18n="lblLivePrivate">Live 语音单应用隐私裁剪（留空全屏；填 Safari 等则仅捕获该前台窗口）</label>
         <input id="livePrivateApp" type="text" placeholder="Safari / com.apple.Safari" class="mono" />
@@ -1048,6 +1063,9 @@
       document.getElementById('l2Model').value = c.l2Model || '';
       document.getElementById('dailyBudgetUsd').value = c.dailyBudgetUsd ?? 1.0;
       document.getElementById('privacyMode').value = c.privacyMode || 'hybrid';
+      document.getElementById('liveProtocol').value = c.liveProtocol || 'gemini_live';
+      document.getElementById('virtualCursorEnabled').checked = c.virtualCursorEnabled !== false;
+      document.getElementById('screenMemoryEnabled').checked = !!c.screenMemoryEnabled;
       document.getElementById('livePrivateApp').value = c.livePrivateApp || '';
       document.getElementById('highRiskConfirm').checked = !!c.highRiskConfirm;
       document.getElementById('appNotesEnabled').checked = !!c.appNotesEnabled;
@@ -1124,6 +1142,9 @@
         l2Model: document.getElementById('l2Model').value.trim(),
         dailyBudgetUsd: Number(document.getElementById('dailyBudgetUsd').value || 1.0),
         privacyMode: document.getElementById('privacyMode').value,
+        liveProtocol: document.getElementById('liveProtocol').value,
+        virtualCursorEnabled: document.getElementById('virtualCursorEnabled').checked,
+        screenMemoryEnabled: document.getElementById('screenMemoryEnabled').checked,
         livePrivateApp: document.getElementById('livePrivateApp').value.trim(),
         highRiskConfirm: document.getElementById('highRiskConfirm').checked,
         appNotesEnabled: document.getElementById('appNotesEnabled').checked,
@@ -1211,6 +1232,9 @@
     document.getElementById('save-model').addEventListener('click', () => saveConfig());
     document.getElementById('refresh-state').addEventListener('click', refresh);
     document.getElementById('privacyMode').addEventListener('change', () => saveConfig());
+    document.getElementById('liveProtocol').addEventListener('change', () => saveConfig());
+    document.getElementById('virtualCursorEnabled').addEventListener('change', () => saveConfig());
+    document.getElementById('screenMemoryEnabled').addEventListener('change', () => saveConfig());
     document.getElementById('livePrivateApp').addEventListener('change', () => saveConfig());
     document.getElementById('highRiskConfirm').addEventListener('change', () => saveConfig());
     document.getElementById('appNotesEnabled').addEventListener('change', () => saveConfig());

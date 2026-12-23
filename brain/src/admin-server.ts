@@ -112,6 +112,9 @@ export async function startAdminServer(
         l1Model: engine.config.l1Model,
         l2Model: engine.config.l2Model,
         liveModel: engine.config.liveModel,
+        liveProtocol: engine.config.liveProtocol ?? 'gemini_live',
+        virtualCursorEnabled: engine.config.virtualCursorEnabled !== false,
+        screenMemoryEnabled: Boolean(engine.config.screenMemoryEnabled),
         dailyBudgetUsd: engine.config.dailyBudgetUsd,
         privacyMode: engine.config.privacyMode,
         livePrivateApp: engine.config.livePrivateApp ?? '',
@@ -123,6 +126,7 @@ export async function startAdminServer(
         appBlacklist: engine.config.appBlacklist,
       },
       appNotes: engine.appNotes.listAll(),
+      memoryCount: engine.screenMemory.count(),
       cost: engine.costTracker.getSummary(),
       traces: engine.traces.list(30),
       skills: engine.recorder.listSkills(),
@@ -208,6 +212,15 @@ export async function startAdminServer(
         }
         if (typeof body.l1Model === 'string' && body.l1Model.trim()) engine.config.l1Model = body.l1Model.trim();
         if (typeof body.l2Model === 'string' && body.l2Model.trim()) engine.config.l2Model = body.l2Model.trim();
+        if (body.liveProtocol === 'gemini_live' || body.liveProtocol === 'openai_realtime') {
+          engine.config.liveProtocol = body.liveProtocol;
+        }
+        if (typeof body.virtualCursorEnabled === 'boolean') {
+          engine.config.virtualCursorEnabled = body.virtualCursorEnabled;
+        }
+        if (typeof body.screenMemoryEnabled === 'boolean') {
+          engine.config.screenMemoryEnabled = body.screenMemoryEnabled;
+        }
         if (typeof body.dailyBudgetUsd === 'number' && body.dailyBudgetUsd > 0) {
           engine.config.dailyBudgetUsd = body.dailyBudgetUsd;
           engine.costTracker.setDailyBudget(body.dailyBudgetUsd);
@@ -316,6 +329,28 @@ export async function startAdminServer(
             : 'dry-run';
         const result = await engine.executeGoalLoop(goal, { mode });
         sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'GET' && url.startsWith('/api/memory')) {
+        const parsed = new URL(url, 'http://127.0.0.1');
+        const sinceRaw = parsed.searchParams.get('sinceMinutes');
+        const limitRaw = parsed.searchParams.get('limit');
+        const keyword = parsed.searchParams.get('q') ?? parsed.searchParams.get('keyword') ?? undefined;
+        const appName = parsed.searchParams.get('app') ?? undefined;
+        const entries = engine.screenMemory.query({
+          sinceMinutes: sinceRaw ? Number(sinceRaw) : undefined,
+          limit: limitRaw ? Number(limitRaw) : 20,
+          keyword,
+          appName,
+        });
+        sendJson(res, 200, { total: engine.screenMemory.count(), entries });
+        return;
+      }
+
+      if (method === 'POST' && url === '/api/memory/clear') {
+        engine.screenMemory.clear();
+        sendJson(res, 200, { ok: true, total: 0 });
         return;
       }
 

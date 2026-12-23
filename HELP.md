@@ -1,22 +1,22 @@
 # linengdive 使用帮助手册
 
-**linengdive v0.7.0** 是一款**全面支持 macOS、Windows 10/11 与 Linux（X11 / Wayland）**的双脑混合桌面实时操控软件：对标 ChatGPT Skydive、Open-Skydive、Freefall 与 DeskDive，支持 **后台免抢鼠标操控（`background` 模式）**、**<1ms 零大模型极速指令快道（`instant.ts`）**、**`#1..#N` 元素编号表 + Set-of-Marks 确定性对齐**、**端侧零 Key 离线语音听写（macOS `SFSpeechRecognizer` / Windows `System.Speech`）**、**二次纯文本 AI 语义安审器（`SafetyDecider`）**、**`linengdive replay` 分阶段耗时瀑布回放**、**原生 Anthropic Claude API（Haiku 4.5 / Sonnet 4.6 / Opus 4.6）** 以及 **Codex / Gemini / Antigravity / Claude 会员 CLI（`agy`/`claude` 支持 `stream-json` 常驻零冷启）**。
+**linengdive v0.8.0** 是一款**全面支持 macOS、Windows 10/11 与 Linux（X11 / Wayland）**的双脑混合桌面实时操控软件：新增 **虚拟 AI 光标（`↖ AI`）+ 底部毛玻璃字幕条（`caption` 浮层）**、**`OpenAI Realtime` / `Gemini Live` 双协议全双工语音切换**、**本地去敏时间窗记忆 `ScreenMemoryStore`** 与 **离线端到端评测基准（`npm run arena` 满分 1,000）**；同时保留 **后台免抢鼠标操控（`background` 模式）**、**<1ms 零大模型极速指令快道**、**`#1..#N` 元素编号表**、**三平台端侧离线听写**、**二次纯文本 AI 语义安审器（`SafetyDecider`）** 与 **原生 Claude / Gemini / Codex / AGY 多模型矩阵**。
 
 ---
 
 ## 1. 跨平台快速上手（macOS / Windows / Linux）
 
 ### 1.1 macOS（Apple Silicon / macOS 14+）
-1. 下载并挂载 `linengdive-0.7.0-arm64.dmg`，将 `linengdive.app` 拖入「应用程序」双击启动（首次自动弹出 4 步引导向导，并拉起本地后台 `http://127.0.0.1:38420`）。
+1. 下载并挂载 `linengdive-0.8.0-arm64.dmg`，将 `linengdive.app` 拖入「应用程序」双击启动（首次自动弹出 4 步引导向导，并拉起本地后台 `http://127.0.0.1:38420`）。
 2. 在「系统设置 → 隐私与安全性」勾选 **辅助功能**、**屏幕录制**（以及按需勾选 **麦克风 / 语音识别**），勾选后重启一次生效。
 
 ### 1.2 Windows 10 / 11（零第三方依赖 · 常驻热进程加速）
-1. 安装 Node.js 22.6+（https://nodejs.org/），解压 `linengdive-0.7.0-win-x64.zip`。
+1. 安装 Node.js 22.6+（https://nodejs.org/），解压 `linengdive-0.8.0-win-x64.zip`。
 2. 双击 **`linengdive.bat`**（或在终端执行 `.\start-linengdive.ps1` / `npm start`），自动启动 Windows 原生适配器（常驻 PowerShell STA Worker + .NET **UI Automation** + Win32 `User32`）并打开本地后台 `http://127.0.0.1:38420`。
 3. 各提供方 API Key 自动按独立槽位使用 **Windows DPAPI (`ProtectedData`)** 绑定当前 Windows 用户加密落盘。
 
 ### 1.3 Linux（Ubuntu / Debian / Fedora / Arch，支持 X11 与 Wayland）
-1. 安装 Node.js 22.6+，解压 `linengdive-0.7.0-linux-x64.tar.gz`。
+1. 安装 Node.js 22.6+，解压 `linengdive-0.8.0-linux-x64.tar.gz`。
 2. 首次运行 **`./install-linux-deps.sh`** 安装推荐系统工具（X11：`xdotool x11-utils scrot zenity libnotify-bin libsecret-tools python3-pyatspi`；Wayland 可用 `ydotool wtype grim`）。
 3. 运行 **`./linengdive.sh`**（或 `npm start`）启动并自动打开 `http://127.0.0.1:38420`；密钥优先存入 **Linux Secret Service (`secret-tool`)**。
 

@@ -10,6 +10,9 @@ public final class OverlayModel: ObservableObject {
     @Published public var annotations: [OverlayAnnotationDTO] = []
     @Published public var virtualCursor: CGPoint? = nil
     @Published public var cursorLabel: String? = nil
+    @Published public var captionText: String? = nil
+    @Published public var captionSubtext: String? = nil
+    private var captionGeneration: Int = 0
 
     public init() {}
 
@@ -18,11 +21,37 @@ public final class OverlayModel: ObservableObject {
             annotations.removeAll()
             virtualCursor = nil
             cursorLabel = nil
+            captionText = nil
+            captionSubtext = nil
+            captionGeneration += 1
             return
         }
         if annotation.kind == "cursor", let x = annotation.toX, let y = annotation.toY {
             virtualCursor = CGPoint(x: x, y: y)
             cursorLabel = annotation.label
+            return
+        }
+        if annotation.kind == "caption" {
+            let text = (annotation.captionText ?? annotation.label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            captionGeneration += 1
+            if text.isEmpty {
+                captionText = nil
+                captionSubtext = nil
+                return
+            }
+            captionText = text
+            captionSubtext = annotation.captionSubtext
+            let currentGen = captionGeneration
+            let durationMs = annotation.durationMs ?? 5500
+            if durationMs > 0 {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: UInt64(durationMs * 1_000_000))
+                    if self.captionGeneration == currentGen {
+                        self.captionText = nil
+                        self.captionSubtext = nil
+                    }
+                }
+            }
             return
         }
         annotations.append(annotation)
@@ -50,8 +79,19 @@ private struct OverlayCanvasView: View {
             if let pt = model.virtualCursor {
                 virtualCursorView(at: pt, label: model.cursorLabel)
             }
+            if let caption = model.captionText, !caption.isEmpty {
+                VStack {
+                    Spacer()
+                    captionBarView(text: caption, subtext: model.captionSubtext)
+                        .padding(.horizontal, 36)
+                        .padding(.bottom, 52)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .ignoresSafeArea()
+        .animation(.easeOut(duration: 0.18), value: model.captionText)
     }
 
     @ViewBuilder
@@ -100,23 +140,61 @@ private struct OverlayCanvasView: View {
     }
 
     private func virtualCursorView(at pt: CGPoint, label: String?) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "cursorarrow.rays")
-                .font(.system(size: 18, weight: .bold))
+        HStack(spacing: 5) {
+            Image(systemName: "cursorarrow")
+                .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.5), radius: 3)
-            if let label, !label.isEmpty {
-                Text(label)
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.blue.opacity(0.92))
-                    .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.65), radius: 2)
+            HStack(spacing: 4) {
+                Text("AI")
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Color.white.opacity(0.22))
                     .clipShape(Capsule())
+                if let label, !label.isEmpty {
+                    Text(label)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color(hex: "#0EA5E9").opacity(0.94))
+            .foregroundStyle(.white)
+            .clipShape(Capsule())
+            .shadow(color: .black.opacity(0.32), radius: 5, y: 2)
         }
-        .position(x: pt.x + 12, y: pt.y + 8)
-        .animation(.easeOut(duration: 0.14), value: pt)
+        .frame(maxWidth: 260, alignment: .leading)
+        .position(x: pt.x + 28, y: pt.y + 12)
+        .animation(.easeOut(duration: 0.22), value: pt)
+    }
+
+    private func captionBarView(text: String, subtext: String?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let subtext, !subtext.isEmpty {
+                Text(subtext)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.72))
+                    .lineLimit(1)
+            }
+            Text(text)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(3)
+                .multilineTextAlignment(.leading)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 11)
+        .frame(maxWidth: 760, alignment: .leading)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.38), radius: 14, y: 6)
     }
 }
 
@@ -140,6 +218,7 @@ public final class OverlayWindowController {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
+        panel.sharingType = .none
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.contentView = NSHostingView(rootView: OverlayCanvasView(model: model))
@@ -153,10 +232,7 @@ public final class OverlayWindowController {
     }
 
     public func clear() {
-        model.apply(OverlayAnnotationDTO(
-            kind: "clear", rect: nil, fromX: nil, fromY: nil, toX: nil, toY: nil,
-            label: nil, stepNumber: nil, colorHex: nil, durationMs: nil
-        ))
+        model.apply(OverlayAnnotationDTO(kind: "clear"))
     }
 }
 

@@ -101,3 +101,30 @@ import Testing
     #expect(model.mode == "background")
     #expect(model.dictating == true)
 }
+
+@MainActor
+@Test func overlayModelVirtualCursorAndCaptionBar() throws {
+    let model = OverlayModel()
+    let cursorDTO = OverlayAnnotationDTO(kind: "cursor", toX: 320, toY: 240, label: "Save")
+    let cursorData = try JSONEncoder().encode(cursorDTO)
+    let decodedCursor = try JSONDecoder().decode(OverlayAnnotationDTO.self, from: cursorData)
+    model.apply(decodedCursor)
+    #expect(model.virtualCursor == CGPoint(x: 320, y: 240))
+    #expect(model.cursorLabel == "Save")
+
+    let captionDTO = OverlayAnnotationDTO(
+        kind: "caption",
+        captionText: "已为你定位保存按钮",
+        captionSubtext: "LIVE · OPENAI REALTIME",
+        durationMs: 0
+    )
+    let captionData = try JSONEncoder().encode(captionDTO)
+    let decodedCaption = try JSONDecoder().decode(OverlayAnnotationDTO.self, from: captionData)
+    model.apply(decodedCaption)
+    #expect(model.captionText == "已为你定位保存按钮")
+    #expect(model.captionSubtext == "LIVE · OPENAI REALTIME")
+
+    model.apply(OverlayAnnotationDTO(kind: "clear"))
+    #expect(model.virtualCursor == nil)
+    #expect(model.captionText == nil)
+}

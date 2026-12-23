@@ -140,13 +140,15 @@ export interface CompiledSkill {
 }
 
 export interface OverlayAnnotation {
-  kind: 'highlight' | 'arrow' | 'badge' | 'cursor' | 'clear';
+  kind: 'highlight' | 'arrow' | 'badge' | 'cursor' | 'caption' | 'clear';
   rect?: Rect;
   fromX?: number;
   fromY?: number;
   toX?: number;
   toY?: number;
   label?: string;
+  captionText?: string;
+  captionSubtext?: string;
   stepNumber?: number;
   colorHex?: string;
   durationMs?: number;
@@ -182,6 +184,8 @@ export type AppLanguage = 'zh' | 'en';
 
 export type SafetyDeciderMode = 'off' | 'ollama' | 'provider';
 
+export type LiveProtocol = 'gemini_live' | 'openai_realtime';
+
 export interface LinengDiveConfig {
   socketPath: string;
   dataDir: string;
@@ -195,6 +199,9 @@ export interface LinengDiveConfig {
   l1Model: string;
   l2Model: string;
   liveModel: string;
+  liveProtocol?: LiveProtocol;
+  virtualCursorEnabled?: boolean;
+  screenMemoryEnabled?: boolean;
   dailyBudgetUsd: number;
   privacyMode: 'hybrid' | 'ax_only';
   /** Optional Live Voice Private Mode target app name or bundleId (only captures/acts on this app). */

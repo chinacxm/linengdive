@@ -5,6 +5,7 @@ import { startAdminServer, type AdminServerHandle } from './admin-server.ts';
 import { loadConfig, saveConfig } from './config.ts';
 import { LinengDiveEngine } from './engine.ts';
 import { GeminiLiveSession } from './live-session.ts';
+import { OpenAIRealtimeSession } from './openai-realtime-session.ts';
 import {
   createPlatformAdapter,
   getPlatformDisplayName,
@@ -71,7 +72,8 @@ export function createDaemonController(
   let runningGoal = false;
   let reconnectTimer: NodeJS.Timeout | null = null;
   let liveVideoTimer: NodeJS.Timeout | null = null;
-  let liveSession: GeminiLiveSession | null = null;
+  let liveSession: GeminiLiveSession | OpenAIRealtimeSession | null = null;
+  let liveCaptionBuffer = '';
 
   const handoffToAntigravity = opts.onAgentHandoff ?? defaultAgentApiHandoff;
 
@@ -98,26 +100,47 @@ export function createDaemonController(
         detail: `当前平台 (${getPlatformDisplayName()}) 暂不支持原生全双工语音管道（仅 macOS Swift 伴生层支持）。`,
       };
     }
-    if (!engine.config.geminiApiKey) {
+    const protocol = engine.config.liveProtocol === 'openai_realtime' ? 'openai_realtime' : 'gemini_live';
+    const hasKey =
+      protocol === 'openai_realtime'
+        ? Boolean((engine.config.openaiCompatApiKey || process.env.OPENAI_API_KEY || '').trim())
+        : Boolean(engine.config.geminiApiKey);
+    if (!hasKey) {
       stopLiveVideoLoop();
       await ipc.stopAudio?.().catch(() => {});
       return {
         ok: false,
         voiceActive: false,
-        detail: 'Live 全双工语音需要配置 GEMINI_API_KEY（可在后台配置并存入系统凭据库）。',
+        detail:
+          protocol === 'openai_realtime'
+            ? 'OpenAI Realtime 语音需要配置 OPENAI_API_KEY（或后台 OpenAI-compatible API Key）。'
+            : 'Live 全双工语音需要配置 GEMINI_API_KEY（可在后台配置并存入系统凭据库）。',
       };
     }
     try {
       stopLiveVideoLoop();
+      liveCaptionBuffer = '';
       liveSession?.close();
-      liveSession = new GeminiLiveSession(engine.config, {
-        onAudioOutput: (b64) => {
+      const handlers = {
+        onAudioOutput: (b64: string) => {
           void ipc.playAudio24k?.(b64).catch(() => {});
         },
+        onTextOutput: (chunk: string) => {
+          liveCaptionBuffer = `${liveCaptionBuffer}${chunk}`.slice(-220);
+          void ipc
+            .drawOverlay({
+              kind: 'caption',
+              captionText: liveCaptionBuffer.trim(),
+              captionSubtext: protocol === 'openai_realtime' ? 'LIVE · OPENAI REALTIME' : 'LIVE · GEMINI LIVE',
+              durationMs: 6000,
+            })
+            .catch(() => {});
+        },
         onInterrupted: () => {
+          liveCaptionBuffer = '';
           void ipc.interruptAudio?.().catch(() => {});
         },
-        onToolCall: async (call) => {
+        onToolCall: async (call: { id: string; name: string; args: Record<string, unknown> }) => {
           const privateTarget = engine.config.livePrivateApp?.trim();
           if (privateTarget) {
             const activeCtx = await ipc.getContext().catch(() => null);
@@ -138,14 +161,19 @@ export function createDaemonController(
           const res = await engine.executeGoalLoop(String(call.args.goal ?? ''), { mode: 'act' });
           return { status: res.status, summary: res.summary };
         },
-        onStateChange: (st) => {
+        onStateChange: (st: 'connecting' | 'connected' | 'reconnecting' | 'closed') => {
           if (st === 'connected') {
-            void ipc.updateHUD('listening', 'Live 语音已连接 · 随时开口说话').catch(() => {});
+            const label = protocol === 'openai_realtime' ? 'OpenAI Realtime 已连接' : 'Gemini Live 已连接';
+            void ipc.updateHUD('listening', `${label} · 随时开口说话`).catch(() => {});
           } else if (st === 'closed') {
             stopLiveVideoLoop();
           }
         },
-      });
+      };
+      liveSession =
+        protocol === 'openai_realtime'
+          ? new OpenAIRealtimeSession(engine.config, handlers)
+          : new GeminiLiveSession(engine.config, handlers);
       liveSession.connect();
       await ipc.startAudio();
       // Stream screen context at up to 1 FPS (frame-diff gated inside liveSession, skipped in ax_only mode).
