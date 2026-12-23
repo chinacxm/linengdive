@@ -9,13 +9,13 @@
 
 [English](./README.md) | **简体中文**
 
-**linengdive**（`v0.8.0`）是一款开源、跨平台（**macOS / Windows / Linux**）的**双脑混合桌面实时操控与屏幕教学智能体**，面向 Google Antigravity、Claude Code、Codex 与 Cursor 等多宿主 AI 生态设计。
+**linengdive**（`v0.8.1`）是一款开源、跨平台（**macOS / Windows / Linux**）的**双脑混合桌面实时操控与屏幕教学智能体**，面向 Google Antigravity、Claude Code、Codex 与 Cursor 等多宿主 AI 生态设计。
 
 linengdive 采用**原生 OS 伴生层 + 本地 TypeScript 快脑编排层**分离架构：`<1ms` 零大模型极速指令快道、`#1..#N` 无障碍元素编号对齐（`AXUIElement` / `UI Automation` / `AT-SPI2`）、NDJSON 行级流式边生成边执行派发、`background` 后台免抢鼠标操控、三平台端侧离线语音听写、确定性 + 语义双重安全门禁与受控键鼠合成均在本地毫秒级闭环，仅在需要工程代码/终端操作时交回主智能体（`L0_DIRECT`），大幅降低 Token 消耗与响应延迟。
 
 linengdive 保持**模型提供方中立（Provider-Agnostic）**，同时支持 **原生 Anthropic Claude API**、**Google Gemini API**、**OpenAI 兼容接口（含本地 Ollama）**，以及免额外 API 费用的 **Claude / Codex / Gemini / Antigravity 会员 CLI 常驻流式直连**。
 
-> **`v0.8.0` 核心升级**：**虚拟 AI 光标（`↖ AI` 滑行指示）+ 底部毛玻璃字幕条（`caption` 浮层）**（穿透点击且物理排除 `ScreenCaptureKit`）· **双实时语音协议切换**（`liveProtocol: 'gemini_live' | 'openai_realtime'`，新增 `OpenAIRealtimeSession` 适配器）· **本地去敏时间窗记忆 `ScreenMemoryStore`**（`screen-memory.jsonl`，默认关闭/需手动开启、自动脱敏密钥、黑名单硬屏蔽、`GET /api/memory`）· **离线端到端 Arena 评测基准**（`npm run arena`，6 项确定性任务 / 满分 1,000）— 完整保留 `v0.7.0` 一键 SHA-256 安装器、NDJSON 流式动作派发、Linux 离线听写与 Live 单窗隐私裁剪。
+> **`v0.8.1` 核心升级**：**三轮安全、隐私与可靠性深度加固** — 禁止缺失坐标退化点击 `(0,0)`、同应用切换 `windowTitle` 立即中止、`dry-run`/`guide` 禁止自动转交外部工具、`traces.jsonl` 输入脱敏与磁盘上限裁剪（`0600`）、macOS 单窗抓屏 Fail-Closed 绑定、跨进程每日费用账本（`cost-daily.json`）、参数化 `Skill` 统一回放（`${param}`）、MCP 版本号动态对齐，以及 **12 项离线 Arena 评测（`1000/1000` + 零依赖 HTML 报告）**。
 
 <p align="center">
   <img src="./docs/assets/linengdive-demo.svg" alt="linengdive v0.7.0 交互式架构与四道安全门禁闭环演示" width="100%" />
@@ -129,9 +129,9 @@ flowchart LR
 
 | 操作系统 | 原生执行后端 | 无障碍树 & `background` 免抢鼠标 | 语音能力（端侧离线 + Live） | 隐私截屏 & 安全防误点门禁 | 凭据加密存储 | 发行包 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` 单写者锁 | `AXUIElement` + `AXPress` / `kAXValueAttribute`（屏蔽 `AXSecureTextField`） | **端侧零 Key 离线听写** (`SFSpeechRecognizer`) + **16k/24k 全双工 Live** | `ScreenCaptureKit`（物理剔除黑名单与自身 HUD）+ SwiftUI `Confirm` + `300ms Calm` | **macOS Keychain**（多槽位） | `linengdive-0.8.0-arm64.dmg` |
-| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter`（常驻 PowerShell STA 热进程 + Win32 `User32`） | **UI Automation** + `InvokePattern` / `TogglePattern` / `ValuePattern`（屏蔽 `IsPassword`） | **端侧零 Key 离线听写** (`.NET System.Speech`) | `.NET System.Drawing` + 黑名单 + 置顶 **WinForms `Confirm`** + `GetCursorPos` 300ms Calm | **Windows DPAPI** (`ProtectedData` 多槽位) | `linengdive-0.8.0-win-x64.zip` |
-| **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype` + `wl-copy` / `xclip` 中文剪贴板） | **AT-SPI2** (`pyatspi` `queryAction` / `EditableText`，屏蔽 `password text`) + `xprop` | **端侧离线听写**（仅限 loopback `whisper.cpp` / `whisper-cli`） | `grim` / `scrot` / `maim` + 黑名单 + **`zenity` / `kdialog` 确认框**（Fail-Closed）+ X11 300ms Calm | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.8.0-linux-x64.tar.gz` |
+| **macOS 14+ (arm64)** | `native/` Swift 6 App + `0700` Unix Socket + `flock` 单写者锁 | `AXUIElement` + `AXPress` / `kAXValueAttribute`（屏蔽 `AXSecureTextField`） | **端侧零 Key 离线听写** (`SFSpeechRecognizer`) + **16k/24k 全双工 Live** | `ScreenCaptureKit`（物理剔除黑名单与自身 HUD）+ SwiftUI `Confirm` + `300ms Calm` | **macOS Keychain**（多槽位） | `linengdive-0.8.1-arm64.dmg` |
+| **Windows 10 / 11 (x64)** | `WindowsNativeAdapter`（常驻 PowerShell STA 热进程 + Win32 `User32`） | **UI Automation** + `InvokePattern` / `TogglePattern` / `ValuePattern`（屏蔽 `IsPassword`） | **端侧零 Key 离线听写** (`.NET System.Speech`) | `.NET System.Drawing` + 黑名单 + 置顶 **WinForms `Confirm`** + `GetCursorPos` 300ms Calm | **Windows DPAPI** (`ProtectedData` 多槽位) | `linengdive-0.8.1-win-x64.zip` |
+| **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype` + `wl-copy` / `xclip` 中文剪贴板） | **AT-SPI2** (`pyatspi` `queryAction` / `EditableText`，屏蔽 `password text`) + `xprop` | **端侧离线听写**（仅限 loopback `whisper.cpp` / `whisper-cli`） | `grim` / `scrot` / `maim` + 黑名单 + **`zenity` / `kdialog` 确认框**（Fail-Closed）+ X11 300ms Calm | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.8.1-linux-x64.tar.gz` |
 
 ---
 
@@ -168,14 +168,14 @@ irm https://raw.githubusercontent.com/chinacxm/linengdive/main/scripts/install.p
 
 ### macOS (All-in-one DMG)
 
-1. 从 [Releases](https://github.com/chinacxm/linengdive/releases/latest) 下载 `linengdive-0.8.0-arm64.dmg`，挂载后将 `linengdive.app` 拖入 `/Applications` 并双击启动。
+1. 从 [Releases](https://github.com/chinacxm/linengdive/releases/latest) 下载 `linengdive-0.8.1-arm64.dmg`，挂载后将 `linengdive.app` 拖入 `/Applications` 并双击启动。
 2. 首次启动会自动弹出 **4 步中英文引导向导**，并在后台拉起本地配置中心 `http://127.0.0.1:38420`。
 3. 在「系统设置 → 隐私与安全性」按需勾选 **辅助功能（Accessibility）**、**屏幕录制（Screen Recording）**，以及可选的 **麦克风 / 语音识别（Speech Recognition）**（用于端侧零 Key 离线听写与 Live 语音），重启一次生效；任意界面按 `Control + Space` 唤起悬浮胶囊 HUD。
 
 ### Windows 10 / 11 (Portable ZIP)
 
 ```powershell
-# 1. 下载并解压 linengdive-0.8.0-win-x64.zip 后进入目录
+# 1. 下载并解压 linengdive-0.8.1-win-x64.zip 后进入目录
 # 2. 双击 linengdive.bat，或在 PowerShell 中运行：
 .\start-linengdive.ps1
 
@@ -188,8 +188,8 @@ irm https://raw.githubusercontent.com/chinacxm/linengdive/main/scripts/install.p
 ### Linux X11 / Wayland (Portable Tarball)
 
 ```console
-tar -xzf linengdive-0.8.0-linux-x64.tar.gz
-cd linengdive-0.8.0-linux-x64
+tar -xzf linengdive-0.8.1-linux-x64.tar.gz
+cd linengdive-0.8.1-linux-x64
 
 # 首次安装推荐的桌面自动化与加密库（apt / dnf / pacman 自动识别）
 ./install-linux-deps.sh

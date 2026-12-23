@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="0.8.0"
+VERSION="0.8.1"
 ARCH="$(uname -m)"
 DIST_DIR="${REPO_ROOT}/dist"
 STAGE_DIR="$(mktemp -d)"
