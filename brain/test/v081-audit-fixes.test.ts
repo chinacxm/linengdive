@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   DEFAULT_CONFIG,
   LinengDiveEngine,
+  TraceStore,
   createDaemonController,
   findBestAXNode,
   resolveOpenAIRealtimeUrl,
@@ -192,4 +193,37 @@ test('Audit Fix: resolveOpenAIRealtimeUrl ignores Gemini model names', () => {
     resolveOpenAIRealtimeUrl({ apiBaseUrl: '', liveModel: 'gemini-2.5-flash-native-audio-preview' }),
     'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview',
   );
+});
+
+test('Audit Fix: TraceStore enforces disk retention cap on traces.jsonl', () => {
+  const dir = makeTempDir();
+  try {
+    const store = new TraceStore(dir, { maxEntries: 3 });
+    for (let i = 1; i <= 6; i++) {
+      store.append({
+        id: `tr_${i}`,
+        sessionId: 's1',
+        timestamp: new Date().toISOString(),
+        appName: 'Notes',
+        bundleId: 'com.apple.Notes',
+        windowTitle: `Doc ${i}`,
+        tier: 'L1_AX_SEMANTIC',
+        action: { type: 'done', tier: 'L1_AX_SEMANTIC', intent: `step ${i}`, confidence: 1 },
+        safety: { decision: 'allow', reason: 'ok' },
+        durationMs: 1,
+        outcome: 'ok',
+      });
+    }
+    const diskLines = fs
+      .readFileSync(path.join(dir, 'traces.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean);
+    assert.equal(diskLines.length, 3);
+    assert.deepEqual(
+      store.list(10).map((e) => e.id),
+      ['tr_6', 'tr_5', 'tr_4'],
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

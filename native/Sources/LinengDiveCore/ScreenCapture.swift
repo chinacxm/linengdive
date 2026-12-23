@@ -88,14 +88,36 @@ public final class ScreenCaptureService: @unchecked Sendable {
         let targetHeight: Int
         let sourceRect: RectDTO
 
-        if activeWindowOnly,
-           let win = content.windows.first(where: {
-               let pid = $0.owningApplication?.processID ?? -1
-               let bid = $0.owningApplication?.bundleIdentifier ?? ""
-               return $0.isOnScreen && $0.frame.width > 100 && $0.frame.height > 100
-                   && pid != ownPid
-                   && !effectiveBlacklist.contains(bid)
-           }) {
+        if activeWindowOnly {
+            guard let frontApp = NSWorkspace.shared.frontmostApplication else {
+                throw NSError(
+                    domain: "LinengDive.ScreenCapture",
+                    code: 404,
+                    userInfo: [NSLocalizedDescriptionKey: "Fail-closed single-window capture: no frontmost application found"]
+                )
+            }
+            let frontPid = frontApp.processIdentifier
+            let frontBid = frontApp.bundleIdentifier ?? ""
+            guard frontPid != ownPid, !effectiveBlacklist.contains(frontBid) else {
+                throw NSError(
+                    domain: "LinengDive.ScreenCapture",
+                    code: 403,
+                    userInfo: [NSLocalizedDescriptionKey: "Fail-closed single-window capture: frontmost app is excluded or self"]
+                )
+            }
+            let matchingWindows = content.windows.filter { win in
+                win.owningApplication?.processID == frontPid
+                    && win.isOnScreen
+                    && win.frame.width > 100
+                    && win.frame.height > 100
+            }
+            guard let win = matchingWindows.max(by: { ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height) }) else {
+                throw NSError(
+                    domain: "LinengDive.ScreenCapture",
+                    code: 404,
+                    userInfo: [NSLocalizedDescriptionKey: "Fail-closed single-window capture: no visible window for frontmost app (refusing full-display fallback)"]
+                )
+            }
             filter = SCContentFilter(desktopIndependentWindow: win)
             targetWidth = Int(win.frame.width)
             targetHeight = Int(win.frame.height)
