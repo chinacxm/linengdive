@@ -21,6 +21,7 @@
     "poc": "swift run --package-path native LinengDiveBench",
     "bench": "node --experimental-strip-types scripts/benchmark.mjs",
     "arena": "node --experimental-strip-types scripts/arena-bench.mjs",
+    "arena:report": "node --experimental-strip-types scripts/arena-bench.mjs --html dist/arena-report.html",
     "daemon": "node --experimental-strip-types brain/src/daemon.ts",
     "doctor": "node scripts/cli.mjs doctor",
     "replay": "node scripts/cli.mjs replay",

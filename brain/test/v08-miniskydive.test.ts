@@ -298,14 +298,26 @@ test('AdminServer exposes v0.8.0 config flags and /api/memory endpoints with CSR
   }
 });
 
-test('Offline arena-bench.mjs scores 1000/1000 deterministically', () => {
-  const out = execFileSync(process.execPath, ['--experimental-strip-types', 'scripts/arena-bench.mjs', '--json'], {
-    encoding: 'utf8',
-    timeout: 20_000,
-  });
-  const parsed = JSON.parse(out) as { totalScore: number; maxScore: number; passedCount: number; totalTasks: number };
-  assert.equal(parsed.totalScore, 1000);
-  assert.equal(parsed.maxScore, 1000);
-  assert.equal(parsed.passedCount, 6);
-  assert.equal(parsed.totalTasks, 6);
+test('Offline arena-bench.mjs scores 1000/1000 across 12 tasks and generates standalone HTML report', () => {
+  const dir = makeTempDir();
+  const reportPath = path.join(dir, 'arena-report.html');
+  try {
+    const out = execFileSync(
+      process.execPath,
+      ['--experimental-strip-types', 'scripts/arena-bench.mjs', '--json', '--html', reportPath],
+      { encoding: 'utf8', timeout: 20_000 },
+    );
+    const parsed = JSON.parse(out) as { totalScore: number; maxScore: number; passedCount: number; totalTasks: number };
+    assert.equal(parsed.totalScore, 1000);
+    assert.equal(parsed.maxScore, 1000);
+    assert.equal(parsed.passedCount, 12);
+    assert.equal(parsed.totalTasks, 12);
+    const html = fs.readFileSync(reportPath, 'utf8');
+    assert.ok(html.includes('linengdive Offline Arena Benchmark'));
+    assert.ok(html.includes('1000 / 1000'));
+    assert.ok(html.includes('T12_SKILL_COMPILE_REPLAY'));
+    assert.ok(!html.includes('https://'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
