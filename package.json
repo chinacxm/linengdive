@@ -1,6 +1,6 @@
 {
   "name": "linengdive",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
   "description": "Cross-platform (macOS / Windows / Linux) dual-brain real-time desktop control, screen guidance, Claude/Gemini/Codex/AGY model support, bilingual Admin Console, and Skill recording companion for Google Antigravity.",
