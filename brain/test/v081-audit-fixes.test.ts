@@ -136,6 +136,83 @@ test('Audit Fix: ObservationEnvelope aborts when windowTitle changes inside same
   }
 });
 
+test('Audit Fix: main loop fails closed when pre-dispatch getContext() throws', async () => {
+  const dir = makeTempDir();
+  try {
+    let count = 0;
+    const { adapter, clicks } = makeMockAdapter(async () => {
+      count += 1;
+      if (count >= 2) throw new Error('AX ipc failed');
+      return makeCtx({ windowTitle: 'Document A' });
+    });
+    const engine = new LinengDiveEngine(
+      { ...DEFAULT_CONFIG, dataDir: dir, provider: 'demo', privacyMode: 'ax_only' },
+      adapter,
+    );
+    const res = await engine.executeGoal('Save', { mode: 'act' });
+    assert.equal(res.status, 'aborted');
+    assert.equal(clicks.length, 0);
+    assert.ok(res.summary.includes('stale_envelope_context_unavailable'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Audit Fix: streaming plan aborts on windowTitle change inside same app', async () => {
+  const dir = makeTempDir();
+  try {
+    let count = 0;
+    const { adapter, clicks } = makeMockAdapter(async () => {
+      count += 1;
+      return makeCtx({ windowTitle: count === 1 ? 'Document A' : 'Document B' });
+    });
+    const engine = new LinengDiveEngine(
+      { ...DEFAULT_CONFIG, dataDir: dir, provider: 'demo', privacyMode: 'ax_only' },
+      adapter,
+    );
+    const res = await engine.executeStreamingPlan(
+      'stream click',
+      (async function* () {
+        yield '{"type":"click","tier":"L1_AX_SEMANTIC","x":120,"y":240,"intent":"click save","confidence":0.9}\n';
+      })(),
+      { mode: 'act' },
+    );
+    assert.equal(res.status, 'aborted');
+    assert.equal(clicks.length, 0);
+    assert.ok(res.summary.includes('stale_envelope_window_changed'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Audit Fix: streaming plan fails closed when pre-dispatch getContext() throws', async () => {
+  const dir = makeTempDir();
+  try {
+    let count = 0;
+    const { adapter, clicks } = makeMockAdapter(async () => {
+      count += 1;
+      if (count >= 2) throw new Error('UIA ipc failed');
+      return makeCtx({ windowTitle: 'Document A' });
+    });
+    const engine = new LinengDiveEngine(
+      { ...DEFAULT_CONFIG, dataDir: dir, provider: 'demo', privacyMode: 'ax_only' },
+      adapter,
+    );
+    const res = await engine.executeStreamingPlan(
+      'stream click',
+      (async function* () {
+        yield '{"type":"click","tier":"L1_AX_SEMANTIC","x":120,"y":240,"intent":"click save","confidence":0.9}\n';
+      })(),
+      { mode: 'act' },
+    );
+    assert.equal(res.status, 'aborted');
+    assert.equal(clicks.length, 0);
+    assert.ok(res.summary.includes('stale_envelope_context_unavailable'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('Audit Fix: click refuses missing coordinates instead of falling back to (0, 0)', async () => {
   const dir = makeTempDir();
   try {

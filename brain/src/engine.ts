@@ -550,7 +550,7 @@ export class LinengDiveEngine {
 
       const tAct0 = Date.now();
 
-      // v0.4.0 Envelope Stale-Coordinate Fence: refuse mutating window input if frontmost app changed while thinking
+      // v0.4.0 Envelope Stale-Coordinate Fence: fail-closed if context refresh fails or frontmost app/window changed while thinking
       if (
         (mode === 'act' || mode === 'background') &&
         (action.type === 'click' ||
@@ -561,6 +561,7 @@ export class LinengDiveEngine {
           action.type === 'hotkey')
       ) {
         const freshCtx = await this.adapter.getContext().catch(() => null);
+        const contextUnavailable = !freshCtx;
         const appChanged = Boolean(
           freshCtx && envelope.bundleId && freshCtx.bundleId && freshCtx.bundleId !== envelope.bundleId,
         );
@@ -571,19 +572,25 @@ export class LinengDiveEngine {
             freshCtx.windowTitle &&
             freshCtx.windowTitle !== envelope.windowTitle,
         );
-        if (appChanged || windowChanged) {
-          const fenceReason = appChanged ? 'stale_envelope_app_changed' : 'stale_envelope_window_changed';
-          const fenceMsg = appChanged
-            ? `Aborted (${fenceReason}): active app changed from ${envelope.bundleId} to ${freshCtx!.bundleId}`
-            : `Aborted (${fenceReason}): active window changed from "${envelope.windowTitle}" to "${freshCtx!.windowTitle}"`;
-          const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
-          this.logTrace(sessionId, freshCtx!, action, safety, Date.now() - start, 'aborted', fenceMsg, mode, timings);
-          await this.adapter.updateHUD(
-            'stopped',
-            appChanged
+        if (contextUnavailable || appChanged || windowChanged) {
+          const fenceReason = contextUnavailable
+            ? 'stale_envelope_context_unavailable'
+            : appChanged
+              ? 'stale_envelope_app_changed'
+              : 'stale_envelope_window_changed';
+          const fenceMsg = contextUnavailable
+            ? `Aborted (${fenceReason}): failed to refresh foreground context before dispatch`
+            : appChanged
+              ? `Aborted (${fenceReason}): active app changed from ${envelope.bundleId} to ${freshCtx!.bundleId}`
+              : `Aborted (${fenceReason}): active window changed from "${envelope.windowTitle}" to "${freshCtx!.windowTitle}"`;
+          const hudMsg = contextUnavailable
+            ? '无法确认当前前台窗口，已中止防误点'
+            : appChanged
               ? `目标应用已切换 (${envelope.bundleId} → ${freshCtx!.bundleId})，已中止防误点`
-              : `目标窗口已切换 (${envelope.windowTitle} → ${freshCtx!.windowTitle})，已中止防误点`,
-          );
+              : `目标窗口已切换 (${envelope.windowTitle} → ${freshCtx!.windowTitle})，已中止防误点`;
+          const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
+          this.logTrace(sessionId, freshCtx ?? context, action, safety, Date.now() - start, 'aborted', fenceMsg, mode, timings);
+          await this.adapter.updateHUD('stopped', hudMsg);
           return {
             sessionId,
             status: 'aborted',
@@ -1061,10 +1068,30 @@ export class LinengDiveEngine {
           action.type === 'hotkey')
       ) {
         const freshCtx = await this.adapter.getContext().catch(() => null);
-        if (freshCtx && envelope.bundleId && freshCtx.bundleId && freshCtx.bundleId !== envelope.bundleId) {
-          const fenceMsg = `Aborted (stale_envelope_app_changed): active app changed from ${envelope.bundleId} to ${freshCtx.bundleId}`;
+        const contextUnavailable = !freshCtx;
+        const appChanged = Boolean(
+          freshCtx && envelope.bundleId && freshCtx.bundleId && freshCtx.bundleId !== envelope.bundleId,
+        );
+        const windowChanged = Boolean(
+          freshCtx &&
+            !appChanged &&
+            envelope.windowTitle &&
+            freshCtx.windowTitle &&
+            freshCtx.windowTitle !== envelope.windowTitle,
+        );
+        if (contextUnavailable || appChanged || windowChanged) {
+          const fenceReason = contextUnavailable
+            ? 'stale_envelope_context_unavailable'
+            : appChanged
+              ? 'stale_envelope_app_changed'
+              : 'stale_envelope_window_changed';
+          const fenceMsg = contextUnavailable
+            ? `Aborted (${fenceReason}): failed to refresh foreground context before dispatch`
+            : appChanged
+              ? `Aborted (${fenceReason}): active app changed from ${envelope.bundleId} to ${freshCtx!.bundleId}`
+              : `Aborted (${fenceReason}): active window changed from "${envelope.windowTitle}" to "${freshCtx!.windowTitle}"`;
           const timings: StepPhaseTimings = { observeMs, planMs, safetyMs, actMs: Date.now() - tAct0 };
-          this.logTrace(sessionId, freshCtx, action, safety, Date.now() - stepStart, 'aborted', fenceMsg, mode, timings);
+          this.logTrace(sessionId, freshCtx ?? initialCtx, action, safety, Date.now() - stepStart, 'aborted', fenceMsg, mode, timings);
           return {
             sessionId,
             status: 'aborted',
