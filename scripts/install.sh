@@ -63,7 +63,7 @@ resolve_version() {
     return
   fi
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "0.7.0"
+    echo "0.9.0"
     return
   fi
   local tag
@@ -108,8 +108,8 @@ EOF
   exit 0
 fi
 
-if ! command -v node >/dev/null 2>&1; then
-  echo "[linengdive] Warning: Node.js >= 22.6.0 is required for the Fast Brain runtime (https://nodejs.org/)." >&2
+if [ "$PLATFORM" = "macos" ] && ! command -v node >/dev/null 2>&1; then
+  echo "[linengdive] Warning: Node.js >= 22.6.0 is required on macOS for the Fast Brain runtime (https://nodejs.org/)." >&2
 fi
 
 TMP_DIR="$(mktemp -d)"

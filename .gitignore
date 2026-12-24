@@ -8,4 +8,6 @@ native/.swiftpm/
 linengdive.app/
 linengdive.app/
 dist/
+.cache/
 *.log
+ontime-tool/

@@ -9,7 +9,7 @@ $Repo = "chinacxm/linengdive"
 
 if ($Version -eq "latest") {
   if ($DryRun) {
-    $VerNum = "0.7.0"
+    $VerNum = "0.9.0"
   } else {
     $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "linengdive-installer" }
     $VerNum = ($rel.tag_name -replace '^v', '')
@@ -38,9 +38,7 @@ if ($DryRun) {
   exit 0
 }
 
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  Write-Warning "Node.js >= 22.6.0 was not found in PATH. Download from https://nodejs.org/ before launching linengdive."
-}
+Write-Host "[linengdive] Self-contained bundle downloaded (includes portable Node.js 22 runtime if packaged with runtime/)."
 
 $TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("linengdive-install-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
