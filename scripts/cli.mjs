@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -516,10 +516,73 @@ function runReplay({ limit, sessionId, dataDir, asJson }) {
 }
 
 function runStart(openBrowser) {
-  const daemonPath = path.join(REPO_ROOT, 'brain', 'src', 'daemon.ts');
-  const nodeArgs = ['--experimental-strip-types', daemonPath, ...(openBrowser ? ['--open'] : [])];
+  const builtDaemonPath = path.join(REPO_ROOT, 'dist', 'brain', 'daemon.js');
+  const useBuilt = fs.existsSync(builtDaemonPath);
+  const daemonPath = useBuilt ? builtDaemonPath : path.join(REPO_ROOT, 'brain', 'src', 'daemon.ts');
+  const nodeArgs = useBuilt
+    ? [daemonPath, ...(openBrowser ? ['--open'] : [])]
+    : ['--experimental-strip-types', daemonPath, ...(openBrowser ? ['--open'] : [])];
   const child = spawn(process.execPath, nodeArgs, { stdio: 'inherit', cwd: REPO_ROOT });
   child.on('exit', (code) => process.exit(code ?? 0));
+}
+
+async function loadBrainModule() {
+  const builtPath = path.join(REPO_ROOT, 'dist', 'brain', 'index.js');
+  const target = fs.existsSync(builtPath)
+    ? builtPath
+    : path.join(REPO_ROOT, 'brain', 'src', 'index.ts');
+  return import(pathToFileURL(target).href);
+}
+
+async function runSnapshot({ limit = 90, asJson = false }) {
+  const brain = await loadBrainModule();
+  const cfg = brain.loadConfig();
+  const adapter = brain.createPlatformAdapter(cfg);
+  const engine = new brain.LinengDiveEngine(cfg, adapter);
+  try {
+    const snap = await engine.snapshotRefs(limit);
+    if (asJson) {
+      console.log(JSON.stringify(snap, null, 2));
+    } else if (!snap.ok) {
+      console.error(snap.error || 'Snapshot blocked.');
+      process.exitCode = 1;
+    } else {
+      console.log(`${snap.appName} (${snap.bundleId}) — "${snap.windowTitle}" [${snap.refs.length} refs]`);
+      for (const r of snap.refs) {
+        console.log(`  #${r.ref} [${r.role}] "${r.title}" @(${r.cx},${r.cy}) id=${r.id}`);
+      }
+      console.log(`\nNote: ${snap.privacyNotice}`);
+    }
+  } finally {
+    await adapter.close?.();
+  }
+}
+
+async function runActRef({ ref, action, text, mode, expectedBundleId, expectedWindowTitle, asJson = false }) {
+  const brain = await loadBrainModule();
+  const cfg = brain.loadConfig();
+  const adapter = brain.createPlatformAdapter(cfg);
+  const engine = new brain.LinengDiveEngine(cfg, adapter);
+  try {
+    const res = await engine.actOnRef({
+      ref,
+      action,
+      text,
+      mode,
+      expectedBundleId,
+      expectedWindowTitle,
+    });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`[${res.status}] ${res.summary}`);
+    }
+    if (res.status === 'blocked' || res.status === 'error' || res.status === 'aborted') {
+      process.exitCode = 1;
+    }
+  } finally {
+    await adapter.close?.();
+  }
 }
 
 function printHelp() {
@@ -527,6 +590,8 @@ function printHelp() {
 Usage:
   linengdive start [--open]
   linengdive doctor [--json]
+  linengdive snapshot [--limit <N>] [--json]
+  linengdive act --ref <N> [--action click|double_click|right_click|type|guide] [--text <str>] [--mode background|act|dry-run|guide] [--expect-app <bundleId>] [--expect-window <title>] [--json]
   linengdive replay [--limit <N>] [--session <id>] [--data-dir <dir>] [--json]
   linengdive connect <antigravity|claude-code|codex|cursor> [--dry-run] [--config-dir <dir>]
   linengdive disconnect <antigravity|claude-code|codex|cursor> [--dry-run] [--config-dir <dir>]
@@ -546,6 +611,18 @@ const sessionIdx = args.indexOf('--session');
 const replaySession = sessionIdx !== -1 ? args[sessionIdx + 1] : undefined;
 const dataDirIdx = args.indexOf('--data-dir');
 const replayDataDir = dataDirIdx !== -1 ? args[dataDirIdx + 1] : undefined;
+const refIdx = args.indexOf('--ref');
+const actRef = refIdx !== -1 ? args[refIdx + 1] : undefined;
+const actionIdx = args.indexOf('--action');
+const actKind = actionIdx !== -1 ? args[actionIdx + 1] : 'click';
+const textIdx = args.indexOf('--text');
+const actText = textIdx !== -1 ? args[textIdx + 1] : undefined;
+const modeIdx = args.indexOf('--mode');
+const actMode = modeIdx !== -1 ? args[modeIdx + 1] : (dryRun ? 'dry-run' : 'background');
+const expAppIdx = args.indexOf('--expect-app');
+const expApp = expAppIdx !== -1 ? args[expAppIdx + 1] : undefined;
+const expWinIdx = args.indexOf('--expect-window');
+const expWin = expWinIdx !== -1 ? args[expWinIdx + 1] : undefined;
 
 if (!cmd || cmd === '-h' || cmd === '--help' || cmd === 'help') {
   printHelp();
@@ -553,6 +630,22 @@ if (!cmd || cmd === '-h' || cmd === '--help' || cmd === 'help') {
   runStart(openBrowser);
 } else if (cmd === 'doctor') {
   runDoctor(asJson);
+} else if (cmd === 'snapshot') {
+  void runSnapshot({ limit: limitIdx !== -1 ? Number(args[limitIdx + 1]) : 90, asJson });
+} else if (cmd === 'act') {
+  if (!actRef) {
+    console.error('Missing --ref argument. Usage: linengdive act --ref <N> [--action click|type|guide] [--mode background|act|dry-run|guide]');
+    process.exit(1);
+  }
+  void runActRef({
+    ref: actRef,
+    action: actKind,
+    text: actText,
+    mode: actMode,
+    expectedBundleId: expApp,
+    expectedWindowTitle: expWin,
+    asJson,
+  });
 } else if (cmd === 'replay') {
   runReplay({ limit: replayLimit, sessionId: replaySession, dataDir: replayDataDir, asJson });
 } else if (cmd === 'connect' || cmd === 'disconnect') {

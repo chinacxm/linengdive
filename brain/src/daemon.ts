@@ -93,6 +93,13 @@ export function createDaemonController(
       await ipc.updateHUD('idle', 'Live 语音已关闭').catch(() => {});
       return { ok: true, voiceActive: false, detail: 'Live voice stopped.' };
     }
+    if (engine.config.offlinePrivateMode) {
+      return {
+        ok: false,
+        voiceActive: false,
+        detail: '离线隐私模式（offlinePrivateMode）已开启，已禁止云端全双工实时语音外发。请使用端侧离线听写。',
+      };
+    }
     if (!ipc.startAudio) {
       return {
         ok: false,

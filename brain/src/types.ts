@@ -202,6 +202,8 @@ export interface LinengDiveConfig {
   liveProtocol?: LiveProtocol;
   virtualCursorEnabled?: boolean;
   screenMemoryEnabled?: boolean;
+  /** Agent-S style one-click offline/private preset: forces ax_only, blocks cloud live voice & screen memory. */
+  offlinePrivateMode?: boolean;
   dailyBudgetUsd: number;
   privacyMode: 'hybrid' | 'ax_only';
   /** Optional Live Voice Private Mode target app name or bundleId (only captures/acts on this app). */

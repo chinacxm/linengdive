@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node scripts/cli.mjs start --open",
+    "build:brain": "tsc -p tsconfig.build.json",
     "build:native": "swift build --package-path native -c release",
     "build:native:debug": "swift build --package-path native",
     "package:app": "bash scripts/package-app.sh",

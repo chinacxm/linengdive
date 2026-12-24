@@ -300,7 +300,10 @@
             高危操作弹出原生 <strong>Confirm 物理确认卡</strong>（拒绝合成点击），可选开启 <strong>AI SafetyDecider (Ollama)</strong> 纯文本二次安审。
           </p>
           <pre class="mono">npm run doctor -- --json          # 环境与 CLI 能力体检
+npm run build:brain               # 预编译 dist/brain/（免 strip-types）
 npm run replay -- --limit 20      # Obs/Plan/Safe/Act 耗时瀑布
+node scripts/cli.mjs snapshot --json
+node scripts/cli.mjs act --ref 1 --action click --mode background
 node scripts/cli.mjs connect antigravity</pre>
         </section>
       </div>

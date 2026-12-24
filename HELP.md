@@ -89,6 +89,16 @@
 - **一键体检、轨迹瀑布回放与多宿主接入（CLI）**：
   - 环境体检：`npm run doctor` 或 `npm run doctor -- --json`（检查 Node、Native 二进制、Socket `0700`、各 CLI 的 `stream-json`/ACP 能力、已接入宿主）。
   - **分阶段耗时瀑布回放（v0.7.0 新增）**：`npm run replay` 或 `node scripts/cli.mjs replay --limit 20`（展示每一步 `Obs / Plan / Safe / Act / Total` 耗时与 p50/p95 统计）。
+  - **无模型确定性 AX `ref` 快照与操作（v0.9.0 新增，零 LLM / 零截图）**：
+    ```bash
+    node scripts/cli.mjs snapshot --json
+    node scripts/cli.mjs act --ref 1 --action click --mode background --expect-app com.apple.Safari
+    node scripts/cli.mjs act --ref 2 --action type --text "hello" --mode background
+    ```
+    > 提示：无障碍快照可能包含桌面隐私内容，请勿将 `--json` 输出粘贴至公开日志或 Issue。
+  - **一键全离线隐私模式（`offlinePrivateMode`，v0.9.0 新增）**：在后台勾选后立即强制锁定 `privacyMode = ax_only`（零截图）、关闭 `screenMemoryEnabled` 落盘，并阻止云端全双工 Live 语音（`Gemini Live` / `OpenAI Realtime`）外发。
+  - **零实验标志预编译（v0.9.0 新增）**：执行 `npm run build:brain` 编译生成纯净 ESM `dist/brain/`，`linengdive start` / `snapshot` / `act` 将自动优先加载，不再依赖 `--experimental-strip-types`。
+  - **MCP 新增细粒度原语（v0.9.0）**：`desktop_snapshot_refs`（获取 `#1..#N` JSON 控件表）与 `desktop_act_ref`（按 `ref` 受控执行点击/输入/高亮）。
   - 一键接入/断开 MCP 宿主（不覆盖已有配置）：
     ```bash
     node scripts/cli.mjs connect antigravity   # 或 claude-code / codex / cursor（支持 --dry-run 预览）

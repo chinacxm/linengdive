@@ -15,6 +15,8 @@ linengdive 采用**原生 OS 伴生层 + 本地 TypeScript 快脑编排层**分�
 
 linengdive 保持**模型提供方中立（Provider-Agnostic）**，同时支持 **原生 Anthropic Claude API**、**Google Gemini API**、**OpenAI 兼容接口（含本地 Ollama）**，以及免额外 API 费用的 **Claude / Codex / Gemini / Antigravity 会员 CLI 常驻流式直连**。
 
+> **`v0.9.0-dev` 新增（基于 `v0.8.1`）**：**无模型 AX `ref` 原语**（`linengdive snapshot --json` / `act --ref` 与 MCP `desktop_snapshot_refs` / `desktop_act_ref`，零 LLM / 零截图）· **一键 `offlinePrivateMode` 离线隐私预设**（强制 `ax_only`、关闭屏幕记忆、阻止云端实时语音外发）· **`dist/brain/` 预编译构建**（`npm run build:brain`，移除运行期 `--experimental-strip-types` 依赖）。
+>
 > **`v0.8.1` 核心升级**：**三轮安全、隐私与可靠性深度加固** — 禁止缺失坐标退化点击 `(0,0)`、同应用切换 `windowTitle` 立即中止、`dry-run`/`guide` 禁止自动转交外部工具、`traces.jsonl` 输入脱敏与磁盘上限裁剪（`0600`）、macOS 单窗抓屏 Fail-Closed 绑定、跨进程每日费用账本（`cost-daily.json`）、参数化 `Skill` 统一回放（`${param}`）、MCP 版本号动态对齐，以及 **12 项离线 Arena 评测（`1000/1000` + 零依赖 HTML 报告）**。
 
 <p align="center">

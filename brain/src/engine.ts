@@ -320,8 +320,8 @@ export class LinengDiveEngine {
       const context = await this.adapter.getContext();
       const observeMs = Date.now() - tObserve0;
 
-      // Opt-in local redacted time-window memory (never records blacklisted apps or screenshots)
-      if (this.config.screenMemoryEnabled) {
+      // Opt-in local redacted time-window memory (never records blacklisted apps, screenshots, or during offlinePrivateMode)
+      if (this.config.screenMemoryEnabled && !this.config.offlinePrivateMode) {
         this.screenMemory.record(context, {
           enabled: true,
           blacklist: this.config.appBlacklist,
@@ -1249,6 +1249,183 @@ export class LinengDiveEngine {
       durationMs: Date.now() - start,
       firstActionMs,
     };
+  }
+
+  /**
+   * agent-desktop style model-free AX element snapshot returning deterministic `#1..#N` refs as JSON.
+   * Zero LLM calls, zero screenshots, and fail-closed on blacklisted privacy apps.
+   */
+  async snapshotRefs(maxItems = 90): Promise<{
+    ok: boolean;
+    blocked?: boolean;
+    error?: string;
+    appName: string;
+    bundleId: string;
+    windowTitle: string;
+    displayWidth: number;
+    displayHeight: number;
+    capturedAt: string;
+    refs: Array<{
+      ref: number;
+      id: string;
+      role: string;
+      title: string;
+      cx: number;
+      cy: number;
+      frame: { x: number; y: number; width: number; height: number };
+    }>;
+    privacyNotice: string;
+  }> {
+    const context = await this.adapter.getContext();
+    const bid = (context.bundleId || '').trim().toLowerCase();
+    const app = (context.appName || '').trim().toLowerCase();
+    const isBlacklisted = this.config.appBlacklist.some((rule) => {
+      const r = rule.trim().toLowerCase();
+      return r && (bid === r || app === r || (bid && bid.includes(r)) || (app && app.includes(r)));
+    });
+    if (isBlacklisted) {
+      return {
+        ok: false,
+        blocked: true,
+        error: `Snapshot blocked: app "${context.appName}" (${context.bundleId}) is in privacy blacklist.`,
+        appName: context.appName,
+        bundleId: context.bundleId,
+        windowTitle: '',
+        displayWidth: context.displayWidth,
+        displayHeight: context.displayHeight,
+        capturedAt: new Date().toISOString(),
+        refs: [],
+        privacyNotice: 'Accessibility snapshots contain desktop content; keep them out of public logs.',
+      };
+    }
+    const table = buildElementTable(context.axNodes, maxItems);
+    return {
+      ok: true,
+      appName: context.appName,
+      bundleId: context.bundleId,
+      windowTitle: context.windowTitle,
+      displayWidth: context.displayWidth,
+      displayHeight: context.displayHeight,
+      capturedAt: new Date().toISOString(),
+      refs: table.map((e) => ({
+        ref: e.index,
+        id: e.id,
+        role: e.role,
+        title: e.title,
+        cx: e.cx,
+        cy: e.cy,
+        frame: e.frame,
+      })),
+      privacyNotice: 'Accessibility snapshots contain desktop content; keep them out of public logs.',
+    };
+  }
+
+  /**
+   * agent-desktop style model-free action targeting a deterministic AX element ref (`#1..#N` or node id).
+   * Inherits SafetyGuard, SafetyDecider, ObservationEnvelope, virtual AI cursor, and trace redaction.
+   */
+  async actOnRef(params: {
+    ref: number | string;
+    action?: 'click' | 'double_click' | 'right_click' | 'type' | 'guide';
+    text?: string;
+    mode?: ExecutionMode;
+    expectedBundleId?: string;
+    expectedWindowTitle?: string;
+  }): Promise<GoalLoopResult> {
+    const start = Date.now();
+    const sessionId = `ref_${crypto.randomBytes(4).toString('hex')}`;
+    const actionKind = params.action ?? 'click';
+    const mode: ExecutionMode = actionKind === 'guide' ? 'guide' : (params.mode ?? 'background');
+    const context = await this.adapter.getContext();
+
+    if (params.expectedBundleId && context.bundleId && context.bundleId !== params.expectedBundleId) {
+      return {
+        sessionId,
+        status: 'aborted',
+        totalSteps: 0,
+        escalations: 0,
+        steps: [],
+        summary: `Aborted (stale_ref_app_changed): expected ${params.expectedBundleId}, active ${context.bundleId}`,
+        estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+        durationMs: Date.now() - start,
+      };
+    }
+    if (params.expectedWindowTitle && context.windowTitle && context.windowTitle !== params.expectedWindowTitle) {
+      return {
+        sessionId,
+        status: 'aborted',
+        totalSteps: 0,
+        escalations: 0,
+        steps: [],
+        summary: `Aborted (stale_ref_window_changed): expected "${params.expectedWindowTitle}", active "${context.windowTitle}"`,
+        estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+        durationMs: Date.now() - start,
+      };
+    }
+
+    const table = buildElementTable(context.axNodes, 200);
+    const refInput =
+      typeof params.ref === 'number'
+        ? { targetIndex: params.ref }
+        : /^\#?\d+$/.test(params.ref.trim())
+          ? { targetIndex: Number(params.ref.trim().replace(/^#/, '')) }
+          : { targetNodeId: params.ref.trim() };
+    const el = resolveElementFromTable(table, refInput);
+    if (!el) {
+      return {
+        sessionId,
+        status: 'blocked',
+        totalSteps: 0,
+        escalations: 0,
+        steps: [],
+        summary: `Ref "${String(params.ref)}" not found in active accessibility snapshot (refusing blind click).`,
+        estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+        durationMs: Date.now() - start,
+      };
+    }
+
+    if (actionKind === 'guide') {
+      await this.adapter.drawOverlay({
+        kind: 'highlight',
+        rect: el.frame,
+        label: el.title,
+        stepNumber: el.index,
+        colorHex: '#0EA5E9',
+        durationMs: 4500,
+      });
+      return {
+        sessionId,
+        status: 'completed',
+        totalSteps: 1,
+        escalations: 0,
+        steps: [],
+        summary: `Highlighted ref #${el.index} "${el.title}"`,
+        estimatedUsd: this.costTracker.getSummary().totalEstimatedUsd,
+        durationMs: Date.now() - start,
+      };
+    }
+
+    const actionPayload: DesktopAction = {
+      type: actionKind,
+      tier: 'L1_AX_SEMANTIC',
+      targetIndex: el.index,
+      targetNodeId: el.id,
+      targetLabel: el.title,
+      x: el.cx,
+      y: el.cy,
+      rect: el.frame,
+      text: actionKind === 'type' ? (params.text ?? '') : undefined,
+      intent: `${actionKind} ref #${el.index} "${el.title}"`,
+      confidence: 1,
+    };
+
+    return this.executeStreamingPlan(
+      actionPayload.intent,
+      (async function* () {
+        yield `${JSON.stringify(actionPayload)}\n`;
+      })(),
+      { mode },
+    );
   }
 
   async replaySkill(

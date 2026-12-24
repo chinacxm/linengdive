@@ -28,6 +28,7 @@ export const DEFAULT_CONFIG: LinengDiveConfig = {
   liveProtocol: (process.env.LINENGDIVE_LIVE_PROTOCOL === 'openai_realtime' ? 'openai_realtime' : 'gemini_live'),
   virtualCursorEnabled: true,
   screenMemoryEnabled: process.env.LINENGDIVE_SCREEN_MEMORY === '1',
+  offlinePrivateMode: process.env.LINENGDIVE_OFFLINE_PRIVATE === '1',
   dailyBudgetUsd: 1.0,
   privacyMode: 'hybrid',
   livePrivateApp: process.env.LINENGDIVE_LIVE_PRIVATE_APP || '',
@@ -130,4 +131,19 @@ export function saveConfig(config: LinengDiveConfig): void {
     JSON.stringify(persisted, null, 2),
     { encoding: 'utf8', mode: 0o600 },
   );
+}
+
+/**
+ * Returns true when Agent-S style one-click Offline Private Mode is active.
+ * Enforces: ax_only (zero screenshots), no cloud Live voice, no ScreenMemory recording.
+ */
+export function isOfflinePrivateMode(config: Pick<LinengDiveConfig, 'offlinePrivateMode'>): boolean {
+  return Boolean(config.offlinePrivateMode);
+}
+
+export function applyOfflinePrivatePreset(config: LinengDiveConfig): LinengDiveConfig {
+  if (!config.offlinePrivateMode) return config;
+  config.privacyMode = 'ax_only';
+  config.screenMemoryEnabled = false;
+  return config;
 }

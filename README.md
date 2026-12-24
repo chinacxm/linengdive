@@ -15,6 +15,8 @@ linengdive separates its architecture into a **Native OS Companion Layer** and a
 
 linengdive is **provider-agnostic**, supporting the **native Anthropic Claude Messages API**, **Google Gemini API**, **OpenAI-compatible endpoints (including local Ollama)**, and zero-extra-API-key **warm streaming subscription CLIs** (`claude`, `agy`, `gemini`, `codex`).
 
+> **What's New in `v0.9.0-dev` (on top of `v0.8.1`)**: **Model-Free AX Ref Primitives** (`linengdive snapshot --json` / `act --ref` + MCP `desktop_snapshot_refs` / `desktop_act_ref`, zero LLM / zero screenshot) · **One-Click `offlinePrivateMode` Preset** (locks `ax_only`, disables `ScreenMemory`, blocks cloud Live voice) · **Prebuilt `dist/brain/` ESM Pipeline** (`npm run build:brain`, removes `--experimental-strip-types` runtime requirement).
+>
 > **What's New in `v0.8.1`**: **3-Round Safety, Privacy & Reliability Hardening** — blocks missing-coordinate `(0,0)` clicks, aborts on same-app `windowTitle` switch, stops `dry-run`/`guide` external handoffs, redacts `traces.jsonl` typed inputs + caps disk retention (`0600`), fail-closed macOS single-window capture, cross-process daily cost ledger (`cost-daily.json`), parameterized `Skill` replay (`${param}`), dynamic MCP handshake version, and **12-task Offline Arena (`1000/1000` + standalone HTML report)** — building on `v0.8.0`'s Virtual AI Cursor, bottom caption bar, OpenAI Realtime protocol, and redacted `ScreenMemoryStore`.
 
 <p align="center">

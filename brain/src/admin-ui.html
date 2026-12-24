@@ -764,6 +764,10 @@
         </div>
 
         <div class="switch-row">
+          <label for="offlinePrivateMode" style="margin:0;color:var(--fg);cursor:pointer;">一键全离线隐私模式（强制 <code>ax_only</code> + 禁云端语音 + 禁屏幕记忆）</label>
+          <input id="offlinePrivateMode" type="checkbox" />
+        </div>
+        <div class="switch-row">
           <label for="virtualCursorEnabled" style="margin:0;color:var(--fg);cursor:pointer;">显示虚拟 AI 光标（<code>↖ AI</code> 滑行指示，不抢物理鼠标）</label>
           <input id="virtualCursorEnabled" type="checkbox" />
         </div>
@@ -1064,6 +1068,7 @@
       document.getElementById('dailyBudgetUsd').value = c.dailyBudgetUsd ?? 1.0;
       document.getElementById('privacyMode').value = c.privacyMode || 'hybrid';
       document.getElementById('liveProtocol').value = c.liveProtocol || 'gemini_live';
+      document.getElementById('offlinePrivateMode').checked = !!c.offlinePrivateMode;
       document.getElementById('virtualCursorEnabled').checked = c.virtualCursorEnabled !== false;
       document.getElementById('screenMemoryEnabled').checked = !!c.screenMemoryEnabled;
       document.getElementById('livePrivateApp').value = c.livePrivateApp || '';
@@ -1143,6 +1148,7 @@
         dailyBudgetUsd: Number(document.getElementById('dailyBudgetUsd').value || 1.0),
         privacyMode: document.getElementById('privacyMode').value,
         liveProtocol: document.getElementById('liveProtocol').value,
+        offlinePrivateMode: document.getElementById('offlinePrivateMode').checked,
         virtualCursorEnabled: document.getElementById('virtualCursorEnabled').checked,
         screenMemoryEnabled: document.getElementById('screenMemoryEnabled').checked,
         livePrivateApp: document.getElementById('livePrivateApp').value.trim(),
@@ -1233,6 +1239,7 @@
     document.getElementById('refresh-state').addEventListener('click', refresh);
     document.getElementById('privacyMode').addEventListener('change', () => saveConfig());
     document.getElementById('liveProtocol').addEventListener('change', () => saveConfig());
+    document.getElementById('offlinePrivateMode').addEventListener('change', () => saveConfig());
     document.getElementById('virtualCursorEnabled').addEventListener('change', () => saveConfig());
     document.getElementById('screenMemoryEnabled').addEventListener('change', () => saveConfig());
     document.getElementById('livePrivateApp').addEventListener('change', () => saveConfig());

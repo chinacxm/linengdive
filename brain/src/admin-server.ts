@@ -115,6 +115,7 @@ export async function startAdminServer(
         liveProtocol: engine.config.liveProtocol ?? 'gemini_live',
         virtualCursorEnabled: engine.config.virtualCursorEnabled !== false,
         screenMemoryEnabled: Boolean(engine.config.screenMemoryEnabled),
+        offlinePrivateMode: Boolean(engine.config.offlinePrivateMode),
         dailyBudgetUsd: engine.config.dailyBudgetUsd,
         privacyMode: engine.config.privacyMode,
         livePrivateApp: engine.config.livePrivateApp ?? '',
@@ -221,12 +222,19 @@ export async function startAdminServer(
         if (typeof body.screenMemoryEnabled === 'boolean') {
           engine.config.screenMemoryEnabled = body.screenMemoryEnabled;
         }
+        if (typeof body.offlinePrivateMode === 'boolean') {
+          engine.config.offlinePrivateMode = body.offlinePrivateMode;
+        }
         if (typeof body.dailyBudgetUsd === 'number' && body.dailyBudgetUsd > 0) {
           engine.config.dailyBudgetUsd = body.dailyBudgetUsd;
           engine.costTracker.setDailyBudget(body.dailyBudgetUsd);
         }
         if (body.privacyMode === 'hybrid' || body.privacyMode === 'ax_only') {
           engine.config.privacyMode = body.privacyMode;
+        }
+        if (engine.config.offlinePrivateMode) {
+          engine.config.privacyMode = 'ax_only';
+          engine.config.screenMemoryEnabled = false;
         }
         if (typeof body.livePrivateApp === 'string') {
           engine.config.livePrivateApp = body.livePrivateApp.trim();

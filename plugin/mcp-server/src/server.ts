@@ -59,6 +59,34 @@ const TOOLS = [
     },
   },
   {
+    name: 'desktop_snapshot_refs',
+    title: 'Snapshot Accessibility Refs (Model-Free)',
+    description: 'Returns the active app accessibility tree as deterministic JSON refs (#1..#N) without calling any LLM or taking screenshots.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', default: 90, description: 'Maximum number of indexed refs to return.' },
+      },
+    },
+  },
+  {
+    name: 'desktop_act_ref',
+    title: 'Act on Accessibility Ref (Model-Free)',
+    description: 'Performs a deterministic click, type, or highlight on an element ref returned by desktop_snapshot_refs. Inherits SafetyGuard and stale-window checks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ref: { description: 'Element ref number (e.g. 1) or node id.' },
+        action: { type: 'string', enum: ['click', 'double_click', 'right_click', 'type', 'guide'], default: 'click' },
+        text: { type: 'string', description: 'Text to type when action is "type".' },
+        mode: { type: 'string', enum: ['background', 'act', 'dry-run', 'guide'], default: 'background' },
+        expectedBundleId: { type: 'string', description: 'Optional bundleId fence to abort if frontmost app changed.' },
+        expectedWindowTitle: { type: 'string', description: 'Optional windowTitle fence to abort if window changed.' },
+      },
+      required: ['ref'],
+    },
+  },
+  {
     name: 'desktop_annotate_guide',
     title: 'Highlight UI Element (Guidance Mode)',
     description: 'Draws a transparent click-through highlight box and label over the target UI element.',
@@ -174,6 +202,54 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         type: 'text',
         text: `[${res.status}] steps=${res.totalSteps} escalations=${res.escalations} · ${res.summary} · ${res.durationMs}ms`,
       }],
+      structuredContent: res,
+    };
+  }
+
+  if (name === 'desktop_snapshot_refs') {
+    const online = await ipc.ping();
+    if (!online) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'linengdive native daemon is offline. Start linengdive to capture accessibility refs.' }],
+        structuredContent: { ok: false, daemonOnline: false, socketPath: config.socketPath },
+      };
+    }
+    const limit = typeof args.limit === 'number' ? Math.max(1, Math.min(200, args.limit)) : 90;
+    const snap = await engine.snapshotRefs(limit);
+    return {
+      isError: !snap.ok,
+      content: [{
+        type: 'text',
+        text: snap.ok
+          ? `Captured ${snap.refs.length} ref(s) from ${snap.appName} ("${snap.windowTitle}").`
+          : (snap.error || 'Snapshot blocked.'),
+      }],
+      structuredContent: snap,
+    };
+  }
+
+  if (name === 'desktop_act_ref') {
+    const ref = args.ref as number | string;
+    const action =
+      args.action === 'double_click' || args.action === 'right_click' || args.action === 'type' || args.action === 'guide'
+        ? args.action
+        : 'click';
+    const mode =
+      args.mode === 'act' || args.mode === 'dry-run' || args.mode === 'guide' || args.mode === 'background'
+        ? args.mode
+        : 'background';
+    const res = await engine.actOnRef({
+      ref,
+      action,
+      text: typeof args.text === 'string' ? args.text : undefined,
+      mode,
+      expectedBundleId: typeof args.expectedBundleId === 'string' ? args.expectedBundleId : undefined,
+      expectedWindowTitle: typeof args.expectedWindowTitle === 'string' ? args.expectedWindowTitle : undefined,
+    });
+    return {
+      isError: res.status === 'blocked' || res.status === 'error',
+      content: [{ type: 'text', text: `[${res.status}] ${res.summary}` }],
       structuredContent: res,
     };
   }
