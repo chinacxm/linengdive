@@ -123,9 +123,10 @@ async function bundleNodeRuntime(platformKey, stageRoot) {
     if (platformKey === 'windows') {
       const folderName = `node-v${NODE_VERSION}-win-x64`;
       if (process.platform === 'win32') {
+        // Use Windows built-in bsdtar (avoids PowerShell 7 Expand-Archive ExtractToDirectory overload bug)
         execFileSync(
-          'powershell.exe',
-          ['-NoProfile', '-Command', `Expand-Archive -Path "${archivePath}" -DestinationPath "${extractTmp}" -Force`],
+          'tar',
+          ['-xf', archivePath, '-C', extractTmp, `${folderName}/node.exe`, `${folderName}/LICENSE`],
           { stdio: 'inherit' },
         );
       } else {
