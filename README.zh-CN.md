@@ -15,20 +15,38 @@ linengdive 采用**原生 OS 伴生层 + 本地 TypeScript 快脑编排层**分�
 
 linengdive 保持**模型提供方中立（Provider-Agnostic）**，同时支持 **原生 Anthropic Claude API**、**Google Gemini API**、**OpenAI 兼容接口（含本地 Ollama）**，以及免额外 API 费用的 **Claude / Codex / Gemini / Antigravity 会员 CLI 常驻流式直连**。
 
-> **`v0.9.0` 核心升级**：**无模型 AX `ref` 原语**（`linengdive snapshot --json` / `act --ref` 与 MCP `desktop_snapshot_refs` / `desktop_act_ref`，零 LLM / 零截图）· **一键 `offlinePrivateMode` 离线隐私预设**（强制 `ax_only`、关闭屏幕记忆、阻止云端实时语音外发）· **`dist/brain/` 预编译构建**（`npm run build:brain`，移除运行期 `--experimental-strip-types` 依赖）— 完整保留 `v0.8.1` 三轮安全加固与 12 项离线 Arena 评测（`1000/1000`）。
+> **`v0.9.0` 核心升级**：**无模型 AX `ref` 原语**（`linengdive snapshot --json` / `act --ref` 与 MCP `desktop_snapshot_refs` / `desktop_act_ref`，零 LLM / 零截图）· **一键 `offlinePrivateMode` 离线隐私预设**（强制 `ax_only`、关闭屏幕记忆、阻止云端实时语音外发）· **`dist/brain/` 预编译构建**（`npm run build:brain`，移除 `--experimental-strip-types` 依赖）· **Windows / Linux 发行包内嵌便携 Node.js 22 LTS 运行时** · **全双工语音断网重连上限保护**（最多 6 次 / 3 分钟，字幕条实时提示）。
 >
-> **`v0.8.1` 核心升级**：**三轮安全、隐私与可靠性深度加固** — 禁止缺失坐标退化点击 `(0,0)`、同应用切换 `windowTitle` 立即中止、`dry-run`/`guide` 禁止自动转交外部工具、`traces.jsonl` 输入脱敏与磁盘上限裁剪（`0600`）、macOS 单窗抓屏 Fail-Closed 绑定、跨进程每日费用账本（`cost-daily.json`）、参数化 `Skill` 统一回放（`${param}`）、MCP 版本号动态对齐，以及 **12 项离线 Arena 评测（`1000/1000` + 零依赖 HTML 报告）**。
+> ## 一句话让 AI 自动安装启动
+>
+> 直接复制给 **Antigravity**、**Codex** 或 **Claude Code**，自动完成安装、体检、MCP 接入与零额度本地预览验证：
+>
+> ```text
+> 帮我安装并启动 https://github.com/chinacxm/linengdive（下载最新发行包或执行 npm run build:brain），运行 `node scripts/cli.mjs doctor --json`，为当前宿主接入 MCP（`node scripts/cli.mjs connect <antigravity|claude-code|codex|cursor>`），先用 `demo` 模式或 `node scripts/cli.mjs snapshot --json` 验证零 Key 本地预览，完成后回复“启动已确认”。
+> ```
+>
+> **零 Key / 零额度先跑通本地预览**：无需提前登录付费账号或配置云端 API Key，可先用 `linengdive snapshot --json`、**`offlinePrivateMode` 一键离线隐私模式** 或 **`demo` + `dry-run` 演练** 验证整条链路（0 额度消耗、0 误点击风险）。
+>
+> > **基准与截图透明说明**：`1000 / 1000` 离线 Arena（`npm run arena`）运行的是 12 项确定性**模拟/夹具**回归场景，**不代表真实 OSWorld 云端任务成功率**；下方截图为本仓库真实本地界面渲染图。
 
 <p align="center">
-  <img src="./docs/assets/linengdive-demo.svg" alt="linengdive v0.7.0 交互式架构与四道安全门禁闭环演示" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/linengdive-demo.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/linengdive-demo.svg" />
+    <img src="./docs/assets/linengdive-demo.svg" alt="linengdive 交互式架构与四道安全门禁闭环演示" width="100%" />
+  </picture>
 </p>
 
 <p align="center">
-  <img src="./docs/assets/admin-console.png" alt="linengdive v0.7.0 Obsidian Telemetry 本地后台配置中心" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/admin-console.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/admin-console.png" />
+    <img src="./docs/assets/admin-console.png" alt="linengdive Obsidian Telemetry 本地后台配置中心" width="100%" />
+  </picture>
 </p>
 
 <p align="center">
-  <sub><em>linengdive v0.7.0 本地双语后台配置中心（2×2 Bento 网格：会员订阅矩阵、五模式沙盒与 &lt;1ms 极速快道、安全门禁与 Live 单窗隐私裁剪、分阶段耗时瀑布；内置暗色 / 亮色一键切换）。</em></sub>
+  <sub><em>linengdive 本地双语后台配置中心（2×2 Bento 网格：会员订阅矩阵、五模式沙盒与 &lt;1ms 极速快道、安全门禁与一键全离线隐私模式、分阶段耗时瀑布；内置暗色 / 亮色一键切换）。</em></sub>
 </p>
 
 ## 界面预览 (Interface preview)

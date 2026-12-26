@@ -16,12 +16,23 @@ export interface WebSocketLike {
   addEventListener(type: string, listener: (event: unknown) => void): void;
 }
 
+export const MAX_LIVE_RECONNECT_ATTEMPTS = 6;
+export const MAX_LIVE_RECONNECT_WINDOW_MS = 180_000;
+
+export interface LiveReconnectStatus {
+  attempt: number;
+  maxAttempts: number;
+  exhausted: boolean;
+  message: string;
+}
+
 export interface LiveSessionHandlers {
   onAudioOutput?: (base64Pcm24k: string) => void;
   onTextOutput?: (text: string) => void;
   onInterrupted?: () => void;
   onToolCall: (call: LiveToolCall) => Promise<Record<string, unknown>>;
   onStateChange?: (state: 'connecting' | 'connected' | 'reconnecting' | 'closed') => void;
+  onReconnectStatus?: (status: LiveReconnectStatus) => void;
 }
 
 const LIVE_WS_BASE =
@@ -46,11 +57,21 @@ export class GeminiLiveSession extends EventEmitter {
   private closedByUser = false;
   private lastVideoSentAt = 0;
   private reconnectAttempts = 0;
+  private reconnectStartedAt: number | null = null;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private readonly maxReconnectAttempts: number;
+  private readonly maxReconnectWindowMs: number;
+  private readonly reconnectDelayMs?: (attempt: number) => number;
 
   constructor(
     config: LinengDiveConfig,
     handlers: LiveSessionHandlers,
-    opts: { createSocket?: (url: string) => WebSocketLike } = {},
+    opts: {
+      createSocket?: (url: string) => WebSocketLike;
+      maxReconnectAttempts?: number;
+      maxReconnectWindowMs?: number;
+      reconnectDelayMs?: (attempt: number) => number;
+    } = {},
   ) {
     super();
     this.config = config;
@@ -59,6 +80,9 @@ export class GeminiLiveSession extends EventEmitter {
     this.createSocket =
       opts.createSocket ??
       ((url: string) => new WebSocket(url) as unknown as WebSocketLike);
+    this.maxReconnectAttempts = opts.maxReconnectAttempts ?? MAX_LIVE_RECONNECT_ATTEMPTS;
+    this.maxReconnectWindowMs = opts.maxReconnectWindowMs ?? MAX_LIVE_RECONNECT_WINDOW_MS;
+    this.reconnectDelayMs = opts.reconnectDelayMs;
   }
 
   getResumptionHandle(): string | undefined {
@@ -78,6 +102,7 @@ export class GeminiLiveSession extends EventEmitter {
 
     ws.addEventListener('open', () => {
       this.reconnectAttempts = 0;
+      this.reconnectStartedAt = null;
       const setup = this.gemini.buildLiveSetupPayload(
         'You are linengdive, a concise real-time desktop assistant. Speak briefly, call desktop_execute_goal for actions, desktop_annotate_guide for highlights, and escalate_to_antigravity for coding/terminal work.',
         this.resumptionHandle,
@@ -97,10 +122,34 @@ export class GeminiLiveSession extends EventEmitter {
         this.handlers.onStateChange?.('closed');
         return;
       }
+      const now = Date.now();
+      if (this.reconnectStartedAt === null) this.reconnectStartedAt = now;
+      const elapsedMs = now - this.reconnectStartedAt;
+      if (this.reconnectAttempts >= this.maxReconnectAttempts || elapsedMs >= this.maxReconnectWindowMs) {
+        this.closedByUser = true;
+        this.handlers.onReconnectStatus?.({
+          attempt: this.reconnectAttempts,
+          maxAttempts: this.maxReconnectAttempts,
+          exhausted: true,
+          message: `Live voice reconnect stopped after ${this.reconnectAttempts}/${this.maxReconnectAttempts} attempts (context may be reset).`,
+        });
+        this.handlers.onStateChange?.('closed');
+        return;
+      }
       this.reconnectAttempts += 1;
       this.handlers.onStateChange?.('reconnecting');
-      const delay = Math.min(5000, 300 * Math.pow(2, this.reconnectAttempts - 1));
-      setTimeout(() => {
+      this.handlers.onReconnectStatus?.({
+        attempt: this.reconnectAttempts,
+        maxAttempts: this.maxReconnectAttempts,
+        exhausted: false,
+        message: `Reconnecting (${this.reconnectAttempts}/${this.maxReconnectAttempts}) — previous voice context may reset.`,
+      });
+      const delay = this.reconnectDelayMs
+        ? this.reconnectDelayMs(this.reconnectAttempts)
+        : Math.min(5000, 300 * Math.pow(2, this.reconnectAttempts - 1));
+      if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = setTimeout(() => {
+        this.reconnectTimer = null;
         if (!this.closedByUser) this.connect();
       }, delay);
     });
@@ -149,6 +198,10 @@ export class GeminiLiveSession extends EventEmitter {
 
   close(): void {
     this.closedByUser = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     this.ws?.close();
     this.ws = null;
     this.handlers.onStateChange?.('closed');

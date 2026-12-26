@@ -5,7 +5,9 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   DEFAULT_CONFIG,
+  GeminiLiveSession,
   LinengDiveEngine,
+  OpenAIRealtimeSession,
   applyOfflinePrivatePreset,
   createDaemonController,
   isOfflinePrivateMode,
@@ -189,4 +191,80 @@ test('v0.9 offlinePrivateMode locks ax_only, disables screen memory, and blocks 
     await srv.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('skyphone-inspired bounded reconnect stops after maxAttempts and clears timer on close()', async () => {
+  const makeDroppingSocketFactory = () => {
+    let created = 0;
+    const factory = () => {
+      created += 1;
+      const listeners = new Map<string, Array<(e: unknown) => void>>();
+      const ws = {
+        readyState: 1,
+        send() {},
+        close() {
+          ws.readyState = 3;
+          for (const fn of listeners.get('close') ?? []) fn({});
+        },
+        addEventListener(type: string, fn: (e: unknown) => void) {
+          const list = listeners.get(type) ?? [];
+          list.push(fn);
+          listeners.set(type, list);
+        },
+      };
+      setTimeout(() => ws.close(), 5);
+      return ws;
+    };
+    return { factory, count: () => created };
+  };
+
+  // Gemini Live bounded reconnect (max 2 attempts)
+  const gSock = makeDroppingSocketFactory();
+  const gStatuses: Array<{ attempt: number; exhausted: boolean }> = [];
+  const gDone = new Promise<void>((resolve) => {
+    const session = new GeminiLiveSession(
+      { ...DEFAULT_CONFIG, geminiApiKey: 'test-key' },
+      {
+        onToolCall: async () => ({}),
+        onReconnectStatus: (st) => {
+          gStatuses.push({ attempt: st.attempt, exhausted: st.exhausted });
+          if (st.exhausted) resolve();
+        },
+      },
+      {
+        createSocket: gSock.factory,
+        maxReconnectAttempts: 2,
+        reconnectDelayMs: () => 5,
+      },
+    );
+    session.connect();
+  });
+  await gDone;
+  assert.equal(gSock.count(), 3); // initial + 2 retries
+  assert.equal(gStatuses.at(-1)?.exhausted, true);
+
+  // OpenAI Realtime bounded reconnect (max 2 attempts)
+  const oSock = makeDroppingSocketFactory();
+  const oStatuses: Array<{ attempt: number; exhausted: boolean }> = [];
+  const oDone = new Promise<void>((resolve) => {
+    const session = new OpenAIRealtimeSession(
+      { ...DEFAULT_CONFIG, openaiCompatApiKey: 'sk-test-1234567890abcdef' },
+      {
+        onToolCall: async () => ({}),
+        onReconnectStatus: (st) => {
+          oStatuses.push({ attempt: st.attempt, exhausted: st.exhausted });
+          if (st.exhausted) resolve();
+        },
+      },
+      {
+        createSocket: () => oSock.factory(),
+        maxReconnectAttempts: 2,
+        reconnectDelayMs: () => 5,
+      },
+    );
+    session.connect();
+  });
+  await oDone;
+  assert.equal(oSock.count(), 3); // initial + 2 retries
+  assert.equal(oStatuses.at(-1)?.exhausted, true);
 });

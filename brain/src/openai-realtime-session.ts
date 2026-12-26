@@ -1,6 +1,12 @@
 import { EventEmitter } from 'node:events';
 import type { LinengDiveConfig } from './types.ts';
-import type { LiveSessionHandlers, LiveToolCall, WebSocketLike } from './live-session.ts';
+import {
+  MAX_LIVE_RECONNECT_ATTEMPTS,
+  MAX_LIVE_RECONNECT_WINDOW_MS,
+  type LiveSessionHandlers,
+  type LiveToolCall,
+  type WebSocketLike,
+} from './live-session.ts';
 import { FrameDiffDetector } from './frame-diff.ts';
 
 const DEFAULT_OPENAI_REALTIME_URL = 'wss://api.openai.com/v1/realtime';
@@ -79,11 +85,21 @@ export class OpenAIRealtimeSession extends EventEmitter {
   private closedByUser = false;
   private lastVideoSentAt = 0;
   private reconnectAttempts = 0;
+  private reconnectStartedAt: number | null = null;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private readonly maxReconnectAttempts: number;
+  private readonly maxReconnectWindowMs: number;
+  private readonly reconnectDelayMs?: (attempt: number) => number;
 
   constructor(
     config: LinengDiveConfig,
     handlers: LiveSessionHandlers,
-    opts: { createSocket?: (url: string, headers: Record<string, string>) => WebSocketLike } = {},
+    opts: {
+      createSocket?: (url: string, headers: Record<string, string>) => WebSocketLike;
+      maxReconnectAttempts?: number;
+      maxReconnectWindowMs?: number;
+      reconnectDelayMs?: (attempt: number) => number;
+    } = {},
   ) {
     super();
     this.config = config;
@@ -96,6 +112,9 @@ export class OpenAIRealtimeSession extends EventEmitter {
           headers,
         });
       });
+    this.maxReconnectAttempts = opts.maxReconnectAttempts ?? MAX_LIVE_RECONNECT_ATTEMPTS;
+    this.maxReconnectWindowMs = opts.maxReconnectWindowMs ?? MAX_LIVE_RECONNECT_WINDOW_MS;
+    this.reconnectDelayMs = opts.reconnectDelayMs;
   }
 
   private getApiKey(): string {
@@ -119,6 +138,7 @@ export class OpenAIRealtimeSession extends EventEmitter {
 
     ws.addEventListener('open', () => {
       this.reconnectAttempts = 0;
+      this.reconnectStartedAt = null;
       ws.send(
         JSON.stringify({
           type: 'session.update',
@@ -148,10 +168,34 @@ export class OpenAIRealtimeSession extends EventEmitter {
         this.handlers.onStateChange?.('closed');
         return;
       }
+      const now = Date.now();
+      if (this.reconnectStartedAt === null) this.reconnectStartedAt = now;
+      const elapsedMs = now - this.reconnectStartedAt;
+      if (this.reconnectAttempts >= this.maxReconnectAttempts || elapsedMs >= this.maxReconnectWindowMs) {
+        this.closedByUser = true;
+        this.handlers.onReconnectStatus?.({
+          attempt: this.reconnectAttempts,
+          maxAttempts: this.maxReconnectAttempts,
+          exhausted: true,
+          message: `OpenAI Realtime reconnect stopped after ${this.reconnectAttempts}/${this.maxReconnectAttempts} attempts (context may be reset).`,
+        });
+        this.handlers.onStateChange?.('closed');
+        return;
+      }
       this.reconnectAttempts += 1;
       this.handlers.onStateChange?.('reconnecting');
-      const delay = Math.min(5000, 300 * Math.pow(2, this.reconnectAttempts - 1));
-      setTimeout(() => {
+      this.handlers.onReconnectStatus?.({
+        attempt: this.reconnectAttempts,
+        maxAttempts: this.maxReconnectAttempts,
+        exhausted: false,
+        message: `Reconnecting (${this.reconnectAttempts}/${this.maxReconnectAttempts}) — previous voice context may reset.`,
+      });
+      const delay = this.reconnectDelayMs
+        ? this.reconnectDelayMs(this.reconnectAttempts)
+        : Math.min(5000, 300 * Math.pow(2, this.reconnectAttempts - 1));
+      if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = setTimeout(() => {
+        this.reconnectTimer = null;
         if (!this.closedByUser) this.connect();
       }, delay);
     });
@@ -207,6 +251,10 @@ export class OpenAIRealtimeSession extends EventEmitter {
 
   close(): void {
     this.closedByUser = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     this.ws?.close();
     this.ws = null;
     this.handlers.onStateChange?.('closed');

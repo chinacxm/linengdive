@@ -15,20 +15,38 @@ linengdive separates its architecture into a **Native OS Companion Layer** and a
 
 linengdive is **provider-agnostic**, supporting the **native Anthropic Claude Messages API**, **Google Gemini API**, **OpenAI-compatible endpoints (including local Ollama)**, and zero-extra-API-key **warm streaming subscription CLIs** (`claude`, `agy`, `gemini`, `codex`).
 
-> **What's New in `v0.9.0`**: **Model-Free AX Ref Primitives** (`linengdive snapshot --json` / `act --ref` + MCP `desktop_snapshot_refs` / `desktop_act_ref`, zero LLM / zero screenshot) · **One-Click `offlinePrivateMode` Preset** (locks `ax_only`, disables `ScreenMemory`, blocks cloud Live voice) · **Prebuilt `dist/brain/` ESM Pipeline** (`npm run build:brain`, removes `--experimental-strip-types` runtime requirement) — building on `v0.8.1`'s 3-round safety hardening and 12-task Offline Arena (`1000/1000`).
+> **What's New in `v0.9.0`**: **Model-Free AX Ref Primitives** (`linengdive snapshot --json` / `act --ref` + MCP `desktop_snapshot_refs` / `desktop_act_ref`, zero LLM / zero screenshot) · **One-Click `offlinePrivateMode` Preset** (locks `ax_only`, disables `ScreenMemory`, blocks cloud Live voice) · **Prebuilt `dist/brain/` ESM Pipeline** (`npm run build:brain`, removes `--experimental-strip-types` runtime requirement) · **Portable Node.js 22 LTS Runtime** embedded in Windows/Linux release bundles · **Bounded Live Voice Reconnect** (max 6 attempts / 3 min window with caption status).
 >
-> **What's New in `v0.8.1`**: **3-Round Safety, Privacy & Reliability Hardening** — blocks missing-coordinate `(0,0)` clicks, aborts on same-app `windowTitle` switch, stops `dry-run`/`guide` external handoffs, redacts `traces.jsonl` typed inputs + caps disk retention (`0600`), fail-closed macOS single-window capture, cross-process daily cost ledger (`cost-daily.json`), parameterized `Skill` replay (`${param}`), dynamic MCP handshake version, and **12-task Offline Arena (`1000/1000` + standalone HTML report)** — building on `v0.8.0`'s Virtual AI Cursor, bottom caption bar, OpenAI Realtime protocol, and redacted `ScreenMemoryStore`.
+> ## One-Sentence Setup with Your AI Agent
+>
+> Paste this into **Antigravity**, **Codex**, or **Claude Code** to install, run diagnostics, connect MCP, and verify zero-quota local preview automatically:
+>
+> ```text
+> Set up https://github.com/chinacxm/linengdive (install the latest release or run npm run build:brain), run `node scripts/cli.mjs doctor --json`, connect MCP for my current host (`node scripts/cli.mjs connect <antigravity|claude-code|codex|cursor>`), test zero-key local preview with `demo` mode or `node scripts/cli.mjs snapshot --json`, and reply "Startup confirmed".
+> ```
+>
+> **Zero-Key / Zero-Quota Local Preview First:** You do **not** need any paid API key or cloud sign-in to verify `linengdive`. Run `linengdive snapshot --json`, enable **`offlinePrivateMode`**, or pick **`demo` + `dry-run`** in the Admin Console first — zero cloud tokens consumed and zero unintended clicks.
+>
+> > **Benchmark & Screenshot Transparency:** The `1000 / 1000` Offline Arena (`npm run arena`) runs 12 deterministic **simulated/mock** scenarios to prevent regressions; it does **not** claim live OSWorld cloud success rates. Screenshots below show the real local UI surfaces rendered from this repository.
 
 <p align="center">
-  <img src="./docs/assets/linengdive-demo.svg" alt="linengdive v0.7.0 Interactive Architecture & Safety Loop Overview" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/linengdive-demo.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/linengdive-demo.svg" />
+    <img src="./docs/assets/linengdive-demo.svg" alt="linengdive Interactive Architecture & Safety Loop Overview" width="100%" />
+  </picture>
 </p>
 
 <p align="center">
-  <img src="./docs/assets/admin-console.png" alt="linengdive v0.7.0 Obsidian Telemetry Admin Console" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/admin-console.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/admin-console.png" />
+    <img src="./docs/assets/admin-console.png" alt="linengdive Obsidian Telemetry Admin Console" width="100%" />
+  </picture>
 </p>
 
 <p align="center">
-  <sub><em>linengdive v0.7.0 Local Bilingual Admin Console — 2×2 Bento grid featuring Subscription CLIs, 5-Mode Sandbox &amp; &lt;1ms Instant Path, Safety Gates, Live Private Mode &amp; Blacklist, and Phase Waterfall Telemetry (Dark / Light toggle included).</em></sub>
+  <sub><em>linengdive Local Bilingual Admin Console — 2×2 Bento grid featuring Subscription CLIs, 5-Mode Sandbox &amp; &lt;1ms Instant Path, Safety Gates, Offline Private Mode &amp; Blacklist, and Phase Waterfall Telemetry (Dark / Light toggle included).</em></sub>
 </p>
 
 ## Interface preview

@@ -176,6 +176,17 @@ export function createDaemonController(
             stopLiveVideoLoop();
           }
         },
+        onReconnectStatus: (info: { attempt: number; maxAttempts: number; exhausted: boolean; message: string }) => {
+          void ipc.updateHUD(info.exhausted ? 'stopped' : 'listening', info.message).catch(() => {});
+          void ipc
+            .drawOverlay({
+              kind: 'caption',
+              captionText: info.message,
+              captionSubtext: info.exhausted ? 'LIVE · DISCONNECTED' : `LIVE · RECONNECT ${info.attempt}/${info.maxAttempts}`,
+              durationMs: 6000,
+            })
+            .catch(() => {});
+        },
       };
       liveSession =
         protocol === 'openai_realtime'
