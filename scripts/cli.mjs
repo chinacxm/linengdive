@@ -585,6 +585,34 @@ async function runActRef({ ref, action, text, mode, expectedBundleId, expectedWi
   }
 }
 
+async function runAndroidDevices({ asJson = false }) {
+  const brain = await loadBrainModule();
+  const adapter = new brain.AndroidADBAdapter();
+  try {
+    const devices = await adapter.listDevices();
+    if (asJson) {
+      console.log(JSON.stringify({ ok: true, count: devices.length, devices }, null, 2));
+    } else if (devices.length === 0) {
+      console.log('No Android ADB devices detected (enable USB/wireless debugging and verify `adb devices`).');
+    } else {
+      console.log(`Detected ${devices.length} Android device(s):`);
+      for (const d of devices) {
+        console.log(`  - ${d.serial} [${d.state}]${d.model ? ` model=${d.model}` : ''}`);
+      }
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (asJson) {
+      console.log(JSON.stringify({ ok: false, error: msg, devices: [] }, null, 2));
+    } else {
+      console.error(`Android ADB error: ${msg}`);
+    }
+    process.exitCode = 1;
+  } finally {
+    adapter.close();
+  }
+}
+
 function printHelp() {
   console.log(`linengdive CLI v${VERSION} (macOS / Windows / Linux)
 Usage:
@@ -592,6 +620,7 @@ Usage:
   linengdive doctor [--json]
   linengdive snapshot [--limit <N>] [--json]
   linengdive act --ref <N> [--action click|double_click|right_click|type|guide] [--text <str>] [--mode background|act|dry-run|guide] [--expect-app <bundleId>] [--expect-window <title>] [--json]
+  linengdive android devices [--json]
   linengdive replay [--limit <N>] [--session <id>] [--data-dir <dir>] [--json]
   linengdive connect <antigravity|claude-code|codex|cursor> [--dry-run] [--config-dir <dir>]
   linengdive disconnect <antigravity|claude-code|codex|cursor> [--dry-run] [--config-dir <dir>]
@@ -646,6 +675,14 @@ if (!cmd || cmd === '-h' || cmd === '--help' || cmd === 'help') {
     expectedWindowTitle: expWin,
     asJson,
   });
+} else if (cmd === 'android') {
+  const sub = args[1] || 'devices';
+  if (sub === 'devices') {
+    void runAndroidDevices({ asJson });
+  } else {
+    console.error(`Unknown android subcommand: ${sub}. Usage: linengdive android devices [--json]`);
+    process.exit(1);
+  }
 } else if (cmd === 'replay') {
   runReplay({ limit: replayLimit, sessionId: replaySession, dataDir: replayDataDir, asJson });
 } else if (cmd === 'connect' || cmd === 'disconnect') {

@@ -1,4 +1,11 @@
 import { EventEmitter } from 'node:events';
+import {
+  ANDROID_DEFAULT_BLACKLIST,
+  AndroidADBAdapter,
+  parseAdbDevices,
+  parseUIAutomatorXml,
+  type AndroidDeviceInfo,
+} from './adapters/android-adapter.ts';
 import { LinuxNativeAdapter } from './adapters/linux-adapter.ts';
 import { WindowsNativeAdapter } from './adapters/windows-adapter.ts';
 import { UnixIPCClient } from './ipc-client.ts';
@@ -43,4 +50,13 @@ export function getPlatformDisplayName(platform: NodeJS.Platform = process.platf
   return `POSIX (${platform})`;
 }
 
-export { EventEmitter, LinuxNativeAdapter, WindowsNativeAdapter };
+export {
+  ANDROID_DEFAULT_BLACKLIST,
+  AndroidADBAdapter,
+  EventEmitter,
+  LinuxNativeAdapter,
+  WindowsNativeAdapter,
+  parseAdbDevices,
+  parseUIAutomatorXml,
+  type AndroidDeviceInfo,
+};
