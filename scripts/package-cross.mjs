@@ -41,10 +41,8 @@ function ensureBuiltBrain() {
   const builtEntry = path.join(REPO_ROOT, 'dist', 'brain', 'daemon.js');
   if (!fs.existsSync(builtEntry)) {
     console.log('[linengdive] Compiling Fast Brain -> dist/brain/...');
-    const tscBin = process.platform === 'win32'
-      ? path.join(REPO_ROOT, 'node_modules', '.bin', 'tsc.cmd')
-      : path.join(REPO_ROOT, 'node_modules', '.bin', 'tsc');
-    execFileSync(tscBin, ['-p', path.join(REPO_ROOT, 'tsconfig.build.json')], {
+    const tscJs = path.join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
+    execFileSync(process.execPath, [tscJs, '-p', path.join(REPO_ROOT, 'tsconfig.build.json')], {
       cwd: REPO_ROOT,
       stdio: 'inherit',
     });
