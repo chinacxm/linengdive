@@ -153,6 +153,29 @@ flowchart LR
 | **Windows 10 / 11 (x64)** | `WindowsNativeAdapter`（常驻 PowerShell STA 热进程 + Win32 `User32`） | **UI Automation** + `InvokePattern` / `TogglePattern` / `ValuePattern`（屏蔽 `IsPassword`） | **端侧零 Key 离线听写** (`.NET System.Speech`) | `.NET System.Drawing` + 黑名单 + 置顶 **WinForms `Confirm`** + `GetCursorPos` 300ms Calm | **Windows DPAPI** (`ProtectedData` 多槽位) | `linengdive-0.9.0-win-x64.zip` |
 | **Linux (X11 / Wayland)** | `LinuxNativeAdapter`（`xdotool` / `ydotool` / `wtype` + `wl-copy` / `xclip` 中文剪贴板） | **AT-SPI2** (`pyatspi` `queryAction` / `EditableText`，屏蔽 `password text`) + `xprop` | **端侧离线听写**（仅限 loopback `whisper.cpp` / `whisper-cli`） | `grim` / `scrot` / `maim` + 黑名单 + **`zenity` / `kdialog` 确认框**（Fail-Closed）+ X11 300ms Calm | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.9.0-linux-x64.tar.gz` |
 
+### 可选扩展：`AndroidADBAdapter`（USB / 无线 ADB）
+
+`linengdive` 同时内置一个**独立可选、免装 APK 的 `AndroidADBAdapter`**（`brain/src/adapters/android-adapter.ts`），复用同一套 `NativeAdapter` 接口，无需在主仓库引入 Rust / Kotlin 依赖。
+
+```bash
+# 发现已连接的 USB、无线 ADB 或模拟器设备
+node scripts/cli.mjs android devices --json
+```
+
+```ts
+import { AndroidADBAdapter, DEFAULT_CONFIG, LinengDiveEngine } from './dist/brain/index.js';
+
+const adapter = new AndroidADBAdapter({}, { serial: 'emulator-5554' });
+const engine = new LinengDiveEngine({ ...DEFAULT_CONFIG, provider: 'demo' }, adapter);
+
+// 与桌面端复用同一套无模型 AX ref 快照与受控动作引擎
+const snap = await engine.snapshotRefs();
+await engine.actOnRef({ ref: 1, action: 'click', expectedBundleId: 'com.android.settings' });
+```
+
+- **安全边界**：全程使用 `execFile` 参数数组（无 Shell 字符串拼接），`openApp` 严格校验包名正则，自动剥离 `uiautomator` 中 `password="true"` 节点文本；命中 `ANDROID_DEFAULT_BLACKLIST`（1Password、Bitwarden、KeePass、LastPass、Google Wallet）时阻断 `getContext` / `captureFrame`；未注入交互确认回调时 `requestConfirm()` 默认返回 `false`（Fail-Closed）。
+- **当前限制**：`typeText` 经由 `adb shell input text` 仅支持可打印 ASCII（中文/非 ASCII 需接入 ADBKeyboard 等 IME 桥接）；目前通过离线 Mock 命令完成单元测试验证。
+
 ---
 
 ## 模型提供方与路由 (Model providers & routing)

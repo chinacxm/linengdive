@@ -99,6 +99,7 @@
   - **一键全离线隐私模式（`offlinePrivateMode`，v0.9.0 新增）**：在后台勾选后立即强制锁定 `privacyMode = ax_only`（零截图）、关闭 `screenMemoryEnabled` 落盘，并阻止云端全双工 Live 语音（`Gemini Live` / `OpenAI Realtime`）外发。
   - **零实验标志预编译（v0.9.0 新增）**：执行 `npm run build:brain` 编译生成纯净 ESM `dist/brain/`，`linengdive start` / `snapshot` / `act` 将自动优先加载，不再依赖 `--experimental-strip-types`。
   - **MCP 新增细粒度原语（v0.9.0）**：`desktop_snapshot_refs`（获取 `#1..#N` JSON 控件表）与 `desktop_act_ref`（按 `ref` 受控执行点击/输入/高亮）。
+  - **可选 Android ADB 设备发现**：`node scripts/cli.mjs android devices --json`（免 APK，复用 `AndroidADBAdapter` 与同一套 `snapshotRefs` / `actOnRef` 引擎，默认拦截密码管理与钱包类应用）。
   - 一键接入/断开 MCP 宿主（不覆盖已有配置）：
     ```bash
     node scripts/cli.mjs connect antigravity   # 或 claude-code / codex / cursor（支持 --dry-run 预览）

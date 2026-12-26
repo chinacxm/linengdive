@@ -153,6 +153,29 @@ Unambiguous single-step navigation intents execute deterministically in `<1ms` (
 | **Windows 10 / 11 (x64)** | `WindowsNativeAdapter` (warm persistent PowerShell STA worker + Win32 `User32`) | **UI Automation** + `InvokePattern` / `TogglePattern` / `ValuePattern` (masks `IsPassword`) | **On-Device Offline** (`.NET System.Speech`) | `.NET System.Drawing` + blacklist + top-most **WinForms `Confirm`** + `GetCursorPos` 300ms Calm | **Windows DPAPI** (`ProtectedData`, multi-slot) | `linengdive-0.9.0-win-x64.zip` |
 | **Linux (X11 / Wayland)** | `LinuxNativeAdapter` (`xdotool` / `ydotool` / `wtype` + `wl-copy` / `xclip` CJK paste) | **AT-SPI2** (`pyatspi` `queryAction` / `EditableText`, masks `password text`) + `xprop` | **On-Device Offline** (loopback `whisper.cpp` / `whisper-cli`) | `grim` / `scrot` / `maim` + blacklist + **`zenity` / `kdialog` Confirm** (fail-closed) + X11 300ms Calm | **Linux Secret Service** (`secret-tool` / `0600`) | `linengdive-0.9.0-linux-x64.tar.gz` |
 
+### Optional: `AndroidADBAdapter` (USB / Wireless ADB)
+
+`linengdive` also ships an **optional, zero-APK `AndroidADBAdapter`** (`brain/src/adapters/android-adapter.ts`) implementing the same `NativeAdapter` interface without adding Rust/Kotlin bloat to the core repository.
+
+```bash
+# Discover connected USB, wireless ADB, or emulator devices
+node scripts/cli.mjs android devices --json
+```
+
+```ts
+import { AndroidADBAdapter, DEFAULT_CONFIG, LinengDiveEngine } from './dist/brain/index.js';
+
+const adapter = new AndroidADBAdapter({}, { serial: 'emulator-5554' });
+const engine = new LinengDiveEngine({ ...DEFAULT_CONFIG, provider: 'demo' }, adapter);
+
+// Model-free Android accessibility snapshot & targeted action (same engine as desktop)
+const snap = await engine.snapshotRefs();
+await engine.actOnRef({ ref: 1, action: 'click', expectedBundleId: 'com.android.settings' });
+```
+
+- **Safety invariants**: uses `execFile` argument arrays only (no shell interpolation), strictly validates package names on `openApp`, strips `password="true"` text from `uiautomator` dumps, blocks `getContext` / `captureFrame` on `ANDROID_DEFAULT_BLACKLIST` (1Password, Bitwarden, KeePass, LastPass, Google Wallet), and **fails closed** (`requestConfirm()` returns `false`) unless an interactive confirmation callback is attached.
+- **Current limits**: printable ASCII text via `adb shell input text` (non-ASCII/CJK requires an IME bridge such as ADBKeyboard); tested offline via mocked ADB commands (no on-device APK required).
+
 ---
 
 ## Model providers & routing
