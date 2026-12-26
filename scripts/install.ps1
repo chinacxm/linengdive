@@ -9,7 +9,7 @@ $Repo = "chinacxm/linengdive"
 
 if ($Version -eq "latest") {
   if ($DryRun) {
-    $VerNum = "0.9.0"
+    $VerNum = "0.9.1"
   } else {
     $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "linengdive-installer" }
     $VerNum = ($rel.tag_name -replace '^v', '')

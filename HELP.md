@@ -1,22 +1,22 @@
 # linengdive 使用帮助手册
 
-**linengdive v0.9.0** 是一款**全面支持 macOS、Windows 10/11 与 Linux（X11 / Wayland）**的双脑混合桌面实时操控软件：新增 **无模型 AX `ref` 原语（CLI `snapshot`/`act` + MCP `desktop_snapshot_refs`/`desktop_act_ref`）**、**一键 `offlinePrivateMode` 全离线隐私预设** 与 **`npm run build:brain` → `dist/brain/` 预编译构建**；同时保留 `v0.8.1` 三轮安全加固、虚拟 AI 光标、底部毛玻璃字幕条、`OpenAI Realtime` / `Gemini Live` 双协议、跨进程费用账本与 12 项离线 Arena `1000/1000`。
+**linengdive v0.9.1** 是一款**全面支持 macOS、Windows 10/11 与 Linux（X11 / Wayland）**的双脑混合桌面实时操控软件（并内置**可选免 APK `AndroidADBAdapter`**）：支持 **无模型 AX `ref` 原语**、**一键 `offlinePrivateMode` 离线隐私预设**、**全双工语音断网有界重连（6 次 / 3 分钟）**、**Win/Linux 内嵌便携 Node.js 22 LTS 运行时**、**`dist/brain/` 预编译构建** 与 **12 项离线 Arena `1000/1000`**。
 
 ---
 
 ## 1. 跨平台快速上手（macOS / Windows / Linux）
 
 ### 1.1 macOS（Apple Silicon / macOS 14+）
-1. 下载并挂载 `linengdive-0.9.0-arm64.dmg`，将 `linengdive.app` 拖入「应用程序」双击启动（首次自动弹出 4 步引导向导，并拉起本地后台 `http://127.0.0.1:38420`）。
+1. 下载并挂载 `linengdive-0.9.1-arm64.dmg`，将 `linengdive.app` 拖入「应用程序」双击启动（首次自动弹出 4 步引导向导，并拉起本地后台 `http://127.0.0.1:38420`）。
 2. 在「系统设置 → 隐私与安全性」勾选 **辅助功能**、**屏幕录制**（以及按需勾选 **麦克风 / 语音识别**），勾选后重启一次生效。
 
 ### 1.2 Windows 10 / 11（零第三方依赖 · 常驻热进程加速）
-1. 安装 Node.js 22.6+（https://nodejs.org/），解压 `linengdive-0.9.0-win-x64.zip`。
+1. 安装 Node.js 22.6+（https://nodejs.org/），解压 `linengdive-0.9.1-win-x64.zip`。
 2. 双击 **`linengdive.bat`**（或在终端执行 `.\start-linengdive.ps1` / `npm start`），自动启动 Windows 原生适配器（常驻 PowerShell STA Worker + .NET **UI Automation** + Win32 `User32`）并打开本地后台 `http://127.0.0.1:38420`。
 3. 各提供方 API Key 自动按独立槽位使用 **Windows DPAPI (`ProtectedData`)** 绑定当前 Windows 用户加密落盘。
 
 ### 1.3 Linux（Ubuntu / Debian / Fedora / Arch，支持 X11 与 Wayland）
-1. 安装 Node.js 22.6+，解压 `linengdive-0.9.0-linux-x64.tar.gz`。
+1. 安装 Node.js 22.6+，解压 `linengdive-0.9.1-linux-x64.tar.gz`。
 2. 首次运行 **`./install-linux-deps.sh`** 安装推荐系统工具（X11：`xdotool x11-utils scrot zenity libnotify-bin libsecret-tools python3-pyatspi`；Wayland 可用 `ydotool wtype grim`）。
 3. 运行 **`./linengdive.sh`**（或 `npm start`）启动并自动打开 `http://127.0.0.1:38420`；密钥优先存入 **Linux Secret Service (`secret-tool`)**。
 

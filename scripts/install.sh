@@ -63,7 +63,7 @@ resolve_version() {
     return
   fi
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "0.9.0"
+    echo "0.9.1"
     return
   fi
   local tag

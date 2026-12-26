@@ -786,7 +786,7 @@ async function runArena() {
   const totalScore = results.reduce((sum, r) => sum + r.points, 0);
   const maxScore = results.reduce((sum, r) => sum + r.maxPoints, 0);
   const payload = {
-    suite: 'linengdive-arena-v0.9.0',
+    suite: 'linengdive-arena-v0.9.1',
     totalScore,
     maxScore,
     passedCount: results.filter((r) => r.passed).length,
@@ -805,7 +805,7 @@ async function runArena() {
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify(payload, null, 2));
   } else {
-    console.log(`\nlinengdive Offline Arena Benchmark (v0.9.0)`);
+    console.log(`\nlinengdive Offline Arena Benchmark (v0.9.1)`);
     console.log(`Score: ${totalScore} / ${maxScore} (${payload.passedCount}/${payload.totalTasks} passed, ${payload.totalDurationMs} ms)\n`);
     for (const t of results) {
       const mark = t.passed ? 'PASS' : 'FAIL';
